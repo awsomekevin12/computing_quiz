@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FRE 7831 Reference 05 — Part 5 / Lab 2 (HiveQL, HDFS Metastore &amp; Python pyodbc) Cheat Sheet</title>
+  <link rel="stylesheet" href="../assets/tufte-course.css">
+</head>
+<body>
+  <nav class="course-nav">
+    <span class="brand">NYU FRE 7831 &middot; Reference 05</span>
+    <div class="nav-links">
+      <a href="00-glossary-and-syllabus.html">00 Syllabus &amp; Glossary</a>
+      <a href="01-market-data-json-curl.html">01 Part 1 + HW1</a>
+      <a href="04-big-data-hadoop-mapreduce.html">04 Part 4 + HW3/HW4</a>
+      <a href="05-lab2-hive-sql-pyodbc.html"><strong>05 Part 5 / Lab 2 Fact Sheet</strong></a>
+      <a href="../lessons/0005-lab2-hive-sql-and-pyodbc.html">Lesson 0005 &rarr;</a>
+    </div>
+  </nav>
+
+  <header>
+    <p class="eyebrow">Printable Reference Sheet 05 &middot; Lecture Part 5 (Lab 2) + Sample Final Q8 + Python pyodbc Assignment</p>
+    <h1>Apache Hive, HiveQL Rollups &amp; Python <code>pyodbc</code> Fact Sheet</h1>
+    <p class="subtitle">Zero-boilerplate exam digest of Part 5: 6-container architecture facts, External vs. Managed Hive tables, Sample Final Q8 DDL/DML, 26-year dividend SQL, and Python return formulas.</p>
+  </header>
+
+  <section>
+    <h2>1. Lab 2 Architecture &amp; True/False Safety Net (Slides 5–10, 39, 53–58)</h2>
+    <div class="ref-grid">
+      <div class="ref-card">
+        <h3>Where Data vs. Metadata Lives (Slides 6–10)</h3>
+        <ul>
+          <li><strong>HDFS (NameNode :9870 + DataNode):</strong> Stores the actual raw CSV blocks (10.9M <code>stock_prices</code> rows in <code>/user/hive/stocks/prices</code>; 139K <code>stock_dividends</code> rows in <code>/user/hive/stocks/dividends</code>; managed tables in <code>/user/hive/warehouse</code>). CLI: <code>hdfs dfs -ls</code> / <code>hdfs dfs -put</code>.</li>
+          <li><strong>PostgreSQL 15 (Metastore ONLY):</strong> Stores catalog metadata (DB/table definitions, column types, HDFS paths) &mdash; <strong>stores ZERO stock rows!</strong></li>
+          <li><strong>HiveServer2 (TCP Port 10000; UI :10002):</strong> Accepts HiveQL queries, consults PostgreSQL metastore, executes MapReduce (<code>mr</code>, <code>local</code> mode in Lab 2, so YARN <code>:8088</code> may show no jobs), and returns result rows.</li>
+          <li><strong>2 JDBC + 1 ODBC Path (Slide 10):</strong> (1) DBeaver &rarr; HiveServer2 uses <strong>Hive JDBC</strong> (<code>jdbc:hive2://IP:10000/fre7831</code>); (2) Hive &rarr; PostgreSQL uses <strong>PostgreSQL JDBC</strong>; (3) Python <code>pyodbc</code> &rarr; HiveServer2 uses local <strong>Hive ODBC DSN</strong> on port 10000. (<code>scp</code> uses SSH TCP 22.)</li>
+        </ul>
+      </div>
+      <div class="ref-card">
+        <h3>External vs. Managed Tables &amp; Constraints (Slides 53–58)</h3>
+        <ul>
+          <li><strong><code>EXTERNAL</code> Tables (<code>stock_prices</code>, <code>stock_dividends</code>):</strong> Point at existing raw HDFS folders via <code>LOCATION '...'</code>. Running <code>DROP TABLE</code> deletes <strong>only</strong> metastore metadata and <strong>leaves raw HDFS files untouched</strong>.</li>
+          <li><strong>Managed Table (<code>stock_yearly_aggregates</code>):</strong> Created with <code>CREATE TABLE</code> (no <code>EXTERNAL</code>), stored in <code>/user/hive/warehouse</code>. Running <code>DROP TABLE</code> deletes <strong>both metadata AND stored HDFS rows</strong>.</li>
+          <li><strong>Inspecting Lifecycle:</strong> <code>DESCRIBE FORMATTED table_name;</code> shows <code>MANAGED_TABLE</code> vs. <code>EXTERNAL_TABLE</code> and HDFS location.</li>
+          <li><strong>Constraints &amp; NULL Sums:</strong> Base Hive tables <strong>do not enforce foreign/primary keys</strong> on write (<code>DISABLE NOVALIDATE RELY</code> is metadata-only). In <code>LEFT OUTER JOIN ... GROUP BY</code>, if all dividends in a year are <code>NULL</code>, <code>SUM(b.dividends)</code> returns <strong><code>NULL</code></strong> (not <code>0</code>!).</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Canonical HiveQL DDL &amp; Yearly Aggregation DML (Slides 53, 56 &amp; Sample Final Q8)</h2>
+    <div class="ref-grid">
+      <div class="ref-card">
+        <h3>HiveQL DDL (Slide 53 &amp; Sample Final Q8 Part 1)</h3>
+<pre><code>-- External raw table (Lab 2 Slide 53)
+CREATE EXTERNAL TABLE fre7831.stock_dividends (
+    stock_exchange STRING,
+    stock_symbol   STRING,
+    dividend_date  STRING,
+    dividends      FLOAT
+)
+ROW FORMAT DELIMITED
+FIELDS TERMINATED BY ','
+STORED AS TEXTFILE
+LOCATION 'hdfs://namenode:8020/user/hive/stocks/dividends';
+
+-- Sample Final Q8 DDL (Hadoop / Hive database!)
+CREATE TABLE yearly_aggregates (
+    symbol string, year string,
+    high float, low float,
+    average_close float, total_dividends float
+)
+ROW FORMAT DELIMITED FIELDS TERMINATED BY ','
+STORED AS TEXTFILE
+LOCATION '/user/hue/stocks/stock_aggregates';</code></pre>
+      </div>
+      <div class="ref-card">
+        <h3>HiveQL DML Rollup (Slide 56 &amp; Sample Final Q8 Part 2)</h3>
+<pre><code>INSERT OVERWRITE TABLE fre7831.stock_yearly_aggregates
+SELECT a.stock_symbol,
+       YEAR(a.trade_date),
+       MAX(a.high),
+       MIN(a.low),
+       AVG(a.close),
+       SUM(b.dividends)
+FROM fre7831.stock_prices a
+LEFT OUTER JOIN fre7831.stock_dividends b
+  ON a.stock_symbol = b.stock_symbol
+ AND a.trade_date = b.dividend_date
+GROUP BY a.stock_symbol, YEAR(a.trade_date);</code></pre>
+        <p style="font-size:0.84rem;margin:0;">
+          <strong>Why <code>LEFT OUTER JOIN</code>?</strong> Keeps all ~252 trading days per year for accurate <code>MAX/MIN/AVG</code> even when only ~4 days (or 0 days) have matching dividends. (<code>INNER JOIN</code> drops non-dividend trading days!)
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. Top-10 26-Year Dividend SQL &amp; Python <code>pyodbc</code> Return Formulas (Slides 63, 72, 92–93)</h2>
+    <div class="ref-grid">
+      <div class="ref-card">
+        <h3>Top 10 Stocks Paying Dividends in All 26 Years (Slide 63)</h3>
+<pre><code>SELECT stock_symbol,
+       SUM(total_dividends) AS total_dividends_2000_2025,
+       COUNT(*) AS dividend_years
+FROM fre7831.stock_yearly_aggregates
+WHERE year BETWEEN '2000' AND '2025'
+  AND total_dividends &gt; 0
+GROUP BY stock_symbol
+HAVING COUNT(*) = 26
+ORDER BY total_dividends_2000_2025 DESC
+LIMIT 10;</code></pre>
+        <ul>
+          <li><code>WHERE</code> drops non-positive/<code>NULL</code> dividend years <em>before</em> grouping.</li>
+          <li><code>HAVING COUNT(*) = 26</code> enforces all 26 years (2025 &minus; 2000 + 1 = 26). Never put <code>COUNT(*)</code> in <code>WHERE</code>!</li>
+        </ul>
+      </div>
+      <div class="ref-card">
+        <h3>Python <code>pyodbc</code> Cursor &amp; Return Formulas (Slides 72, 92–93)</h3>
+<pre><code>import pyodbc
+conn = pyodbc.connect("DSN=Sample Cloudera Hive DSN;",
+                      autocommit=True)
+cursor = conn.cursor()
+cursor.execute(sql_query)
+rows = cursor.fetchall()  # list of tuples</code></pre>
+        <ul>
+          <li><strong><code>Start_Price</code>:</strong> First <code>close</code> in 2000 (<code>YEAR(trade_date)=2000 ORDER BY trade_date ASC LIMIT 1</code>).</li>
+          <li><strong><code>End_Price</code>:</strong> Last <code>close</code> in 2025 (<code>YEAR(trade_date)=2025 ORDER BY trade_date DESC LIMIT 1</code>).</li>
+          <li><strong><code>Price_Return</code>:</strong> <code>(End_Price - Start_Price) / Start_Price * 100</code></li>
+          <li><strong><code>Total_Return</code>:</strong> <code>(End_Price - Start_Price + Total_Dividends) / Start_Price * 100</code></li>
+          <li><strong><code>Avg_Dividend_Contribution</code>:</strong> <code>(Avg_Total_Return - Avg_Price_Return) / Avg_Total_Return * 100</code> (if <code>Avg_Total_Return != 0</code>).</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</body>
+</html>

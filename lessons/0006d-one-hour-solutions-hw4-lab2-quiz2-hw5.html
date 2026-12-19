@@ -1,0 +1,1197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>1-Hour Complete Solutions &amp; File-Diff Walkthrough &mdash; HW4, Lab 2, Quiz 2 &amp; HW5</title>
+  <link rel="stylesheet" href="../assets/tufte-course.css">
+</head>
+<body>
+  <nav class="course-nav">
+    <span class="brand">NYU FRE 7831 &middot; 1-Hour Solutions &amp; File-Diff Master Guide</span>
+    <div class="nav-links">
+      <a href="0004b-hw4-file-io-and-mapreduce.html">4B: File I/O Intro</a>
+      <a href="0005-lab2-hive-sql-and-pyodbc.html">5: Lab 2 Theory</a>
+      <a href="0006b-quiz2-stack-and-queue-walkthrough.html">6B: Quiz 2 Detail</a>
+      <a href="0006c-hw5-yfinance-eodhd-and-sqlite-walkthrough.html">6C: HW5 Detail</a>
+      <a href="0006d-one-hour-solutions-hw4-lab2-quiz2-hw5.html"><strong>6D: All 4 Complete Answers &amp; Diffs</strong></a>
+      <a href="../reference/06d-solutions-diff-cheatsheet.html">Printable 1-Hour Memory Sheet</a>
+    </div>
+  </nav>
+
+  <header style="margin-bottom: 2.2rem;">
+    <p class="eyebrow">Rapid 60-Minute Solution Walkthrough &middot; Every Exact File Change + Complete Answers + Intuitive Explanation</p>
+    <h1 style="font-size: 2.4rem;">All Complete Answers &amp; Exact File Changes: Homework 4, Lab 2, Quiz 2, and Homework 5</h1>
+    <p class="subtitle" style="font-size: 1.15rem; max-width: 105ch;">
+      Zero hiding, zero blank exercises to figure out on your own. Below is every complete solution written out cleanly, side-by-side diffs showing <strong>exactly what lines change</strong> from the starter file, and plain-English intuition explaining <strong>the rest of each file</strong> so you can memorize all four assignments in under one hour.
+    </p>
+  </header>
+
+  <main class="lesson-prose">
+
+    <!-- ===================================================================== -->
+    <!-- 60-MINUTE ROADMAP OVERVIEW                                            -->
+    <!-- ===================================================================== -->
+    <div class="callout exam-tip">
+      <div class="callout-title">Your 60-Minute Study Budget Across These 4 Assignments</div>
+      <p style="margin-bottom: 0.4rem;">
+        <strong>1. Homework 4 C++ MapReduce (20 mins &mdash; Section 1):</strong> You do <em>not</em> write 300 lines from scratch! The helper file <code>HW4_NonMapReduceVersion.cpp</code> already does 80% of the work (time-bucket table, CSV pointer parsing, and output printing). You only make <strong>5 surgical edits</strong> to turn it into lock-free multithreaded MapReduce.
+      </p>
+      <p style="margin-bottom: 0.4rem;">
+        <strong>2. Lab 2 Hive SQL &amp; <code>pyodbc</code> (12 mins &mdash; Section 2):</strong> Your instinct is completely right &mdash; for the exam, Lab 2 boils down to <strong>3 short SQL queries</strong> (Hive <code>CREATE EXTERNAL TABLE</code>, <code>INSERT OVERWRITE ... LEFT OUTER JOIN</code>, and <code>HAVING COUNT(*) = 26</code>) plus a <strong>20-line <code>pyodbc</code> cursor loop</strong> with 3 simple return formulas.
+      </p>
+      <p style="margin-bottom: 0.4rem;">
+        <strong>3. Quiz 2 <code>Stack</code> + <code>Queue</code> + <code>sqlite3</code> (12 mins &mdash; Section 3):</strong> <code>fre_stack.py</code> and <code>fre_queue.py</code> were given to you already finished! In <code>quiz2.py</code>, you replace <code>pass</code> inside <code>main()</code> with <strong>4 short blocks</strong> (SQLite fetch &rarr; 3-day <code>Queue</code> window &rarr; <code>Stack.push</code> crossovers &rarr; <code>Stack.pop</code> reverse printout).
+      </p>
+      <p style="margin-bottom: 0;">
+        <strong>4. Homework 5 <code>yfinance</code> + EODHD + <code>sqlite3</code> (12 mins &mdash; Section 4):</strong> One clean Python script (<code>hw5.py</code>) built from <strong>4 bite-sized functions</strong> that reshape Yahoo Finance and EODHD daily bars into the exact 8 columns of <code>DailyTrades</code> using <code>INSERT OR IGNORE</code>.
+      </p>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 1: HOMEWORK 4 COMPLETE ANSWER & EXACT FILE CHANGES            -->
+    <!-- ===================================================================== -->
+    <section id="section-1-hw4">
+      <h2>1. Homework 4 Complete Solution: Exactly How to Change <code>HW4_NonMapReduceVersion.cpp</code> (And How the Rest of the File Works)</h2>
+
+      <p>
+        In Lesson 4B, we held back the finished C++ code so you could try coding it yourself. With an hour on the clock, let's put all cards face-up on the table! Open your mental camera on <code>HW4_NonMapReduceVersion.cpp</code> (<span class="citation">Part 4, Slides 33&ndash;41</span>). The single-threaded helper file is 221 lines long, and <strong>nearly 175 of those lines stay 100% unchanged</strong>.
+      </p>
+
+      <p>
+        Look at Figure 1 first. It shows the entire file divided into <strong>gray untouched zones</strong> (code the professor already wrote for you that you just need to recognize and understand) versus the <strong>5 green surgical edits</strong> you memorize to convert single-threaded file reading into multithreaded MapReduce:
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1140 370" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Anatomy of HW4_NonMapReduceVersion.cpp showing untouched sections versus the 5 exact MapReduce edits">
+          <defs>
+            <marker id="hw4-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#6fcf97"/>
+            </marker>
+          </defs>
+
+          <text x="20" y="26" font-family="Segoe UI, sans-serif" font-size="15.5" font-weight="700" fill="#5fb3e4">Blueprint of HW4_NonMapReduceVersion.cpp &mdash; What Stays Untouched vs. The 5 Exact Edits You Make</text>
+
+          <!-- Left Column: Top-to-Bottom File Map -->
+          <rect x="20" y="46" width="525" height="306" rx="6" fill="#181a20" stroke="#434857" stroke-width="1.6"/>
+          <text x="282" y="70" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="700" fill="#eceae4">Whole File Layout (Top &rarr; Bottom)</text>
+
+          <rect x="36" y="84" width="493" height="36" rx="4" fill="#15261d" stroke="#6fcf97"/>
+          <text x="48" y="106" font-family="Consolas, monospace" font-size="11.5" fill="#6fcf97" font-weight="700">EDIT 1: Add &lt;set&gt;, &lt;vector&gt;, &lt;thread&gt; + NUM_THREADS + new prototype</text>
+
+          <rect x="36" y="126" width="493" height="38" rx="4" fill="#222630" stroke="#5b6175"/>
+          <text x="48" y="149" font-family="Consolas, monospace" font-size="11" fill="#c2bfb5">UNTOUCHED: Constants + sTimePoints[28] (09:30..16:00 NYC &harr; 13:30..20:15 GMT)</text>
+
+          <rect x="36" y="170" width="493" height="44" rx="4" fill="#15261d" stroke="#6fcf97"/>
+          <text x="48" y="189" font-family="Consolas, monospace" font-size="11.5" fill="#6fcf97" font-weight="700">EDITS 2 &amp; 3 (in main): fseek/ftell fileSize &rarr; spawn Mappers &rarr; union MapDays</text>
+          <text x="48" y="206" font-family="Consolas, monospace" font-size="11.5" fill="#6fcf97" font-weight="700">EDIT 4 (in main): Spawn 27 Reducers (sum qty / numDays + 1st May 21 price)</text>
+
+          <rect x="36" y="220" width="493" height="34" rx="4" fill="#222630" stroke="#5b6175"/>
+          <text x="48" y="241" font-family="Consolas, monospace" font-size="11" fill="#c2bfb5">UNTOUCHED: Write 27 rows to cout &amp; outputs.csv + print elapsed seconds</text>
+
+          <rect x="36" y="260" width="493" height="44" rx="4" fill="#15261d" stroke="#6fcf97"/>
+          <text x="48" y="279" font-family="Consolas, monospace" font-size="11.5" fill="#6fcf97" font-weight="700">EDIT 5 (Worker fn): Open own FILE*, seek(start-1)+fgets, read &lt; end, days.insert</text>
+          <text x="48" y="296" font-family="Consolas, monospace" font-size="11" fill="#c2bfb5">(Inside loop: UNTOUCHED C-string CSV parsing for Trade, date1, time, price, qty!)</text>
+
+          <rect x="36" y="310" width="493" height="32" rx="4" fill="#222630" stroke="#5b6175"/>
+          <text x="48" y="330" font-family="Consolas, monospace" font-size="11" fill="#c2bfb5">UNTOUCHED: sConvertToKey(char *pTime) maps GMT "13:37:02" &rarr; NYC "09:30:00"</text>
+
+          <!-- Right Column: Why Zero Mutexes Are Needed -->
+          <rect x="575" y="46" width="545" height="306" rx="6" fill="#181a20" stroke="#6fcf97" stroke-width="1.6"/>
+          <text x="847" y="70" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="700" fill="#6fcf97">Why Your Solution Needs ZERO Mutex Locks!</text>
+
+          <rect x="595" y="88" width="505" height="76" rx="5" fill="#222630" stroke="#4d99c7"/>
+          <text x="610" y="110" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#5fb3e4">1. Lock-Free Mapping (1 Private Map &amp; Set per Thread)</text>
+          <text x="610" y="130" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#eceae4">Mapper thread <tspan font-family="Consolas, monospace" fill="#f0c36d">i</tspan> writes ONLY to <tspan font-family="Consolas, monospace" fill="#6fcf97">MapResults[i]</tspan> and <tspan font-family="Consolas, monospace" fill="#6fcf97">MapDays[i]</tspan>,</text>
+          <text x="610" y="149" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#eceae4">and opens its OWN <tspan font-family="Consolas, monospace">FILE* f</tspan> cursor. Threads share zero writable memory!</text>
+
+          <rect x="595" y="176" width="505" height="76" rx="5" fill="#222630" stroke="#c99f49"/>
+          <text x="610" y="198" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#f0c36d">2. Boundary-Safe Day Counting (Union of Sets = 14)</text>
+          <text x="610" y="218" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#eceae4">After <tspan font-family="Consolas, monospace">mappers[i].join()</tspan>, main unions all <tspan font-family="Consolas, monospace">MapDays[0..K-1]</tspan> into one</text>
+          <text x="610" y="237" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#eceae4"><tspan font-family="Consolas, monospace" fill="#6fcf97">set&lt;string&gt; days</tspan>. Split dates deduplicate automatically to <tspan font-weight="700">14 days</tspan>!</text>
+
+          <rect x="595" y="264" width="505" height="76" rx="5" fill="#222630" stroke="#4fa874"/>
+          <text x="610" y="286" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#6fcf97">3. Lock-Free Reducing (27 Pre-Inserted Map Slots!)</text>
+          <text x="610" y="306" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#eceae4">All 27 keys were pre-inserted in <tspan font-family="Consolas, monospace">TimeIntervalQtyPrice</tspan> at top of <tspan font-family="Consolas, monospace">main()</tspan>.</text>
+          <text x="610" y="325" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#eceae4">Reducer <tspan font-family="Consolas, monospace">r</tspan> uses read-only <tspan font-family="Consolas, monospace" fill="#6fcf97">.find(key)</tspan> and updates only its own <tspan font-family="Consolas, monospace">&amp;result</tspan>!</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 1 &mdash; Memorize the 5 Green Edits, Recognize the 4 Gray Zones:</strong> Because the professor's starter code already pre-populates all 27 keys in <code>TimeIntervalQtyPrice</code> before reading the file, even spawning 27 parallel Reducer threads requires zero mutexes as long as each Reducer inspects <code>MapResults[i]</code> with <code>.find(key)</code> instead of <code>operator[]</code>.
+        </div>
+      </figure>
+
+      <h3>Part A: Intuition for the "Rest of the File" (The Untouched Code You Don't Even Have to Change!)</h3>
+
+      <p>
+        Before looking at the 5 edits, let's make sure the existing starter code feels 100% intuitive so no line in the file looks mysterious if the professor prints part of it on the exam:
+      </p>
+
+      <p>
+        <span class="keep-pill">Untouched Zone 1</span> <strong><code>sTimePoints[28]</code> and <code>sConvertToKey(char *pTime)</code>:</strong> Why are there <strong>28</strong> pairs in <code>sTimePoints[]</code> when there are only <strong>27</strong> fifteen-minute trading buckets (<code>09:30:00</code> through <code>16:00:00</code>), and why does <code>main()</code> loop up to <code>sizeof(sTimePoints)/sizeof(sTimePoints[0]) - 1</code>? Look at the last two entries of <code>sTimePoints[]</code>:
+      </p>
+
+<pre><code>TimePointPair(string("16:00:00"), string("20:00:00")), // index 26 (the 27th bucket: 16:00 NYC = 20:00 GMT)
+TimePointPair(string("16:00:00"), string("20:15:00"))  // index 27 (dummy upper fence at 20:15 GMT!)</code></pre>
+
+      <p>
+        Suppose a closing-cross trade arrives at GMT timestamp <code>"20:04:12"</code> (which is <code>16:04:12</code> NYC time, belonging to the <code>"16:00:00"</code> bucket). When <code>sConvertToKey("20:04:12")</code> loops through <code>sTimePoints[i].second</code>:
+      </p>
+      <p>
+        &bull; If <code>sTime</code> equals <code>sTimePoints[i].second</code> exactly (say <code>"13:45:00"</code> at <code>i = 1</code>), it immediately returns <code>sTimePoints[1].first</code> (<code>"09:45:00"</code>).<br>
+        &bull; Otherwise, the very first time <code>sTime &lt; sTimePoints[i].second</code> (for example, <code>"13:37:02" &lt; "13:45:00"</code> at <code>i = 1</code>, or <code>"20:04:12" &lt; "20:15:00"</code> at the dummy fence <code>i = 27</code>), the trade belongs to the <strong>previous</strong> 15-minute boundary, so <code>return sTimePoints[--i].first;</code> steps back one slot and returns <code>"09:30:00"</code> (or <code>"16:00:00"</code>)! That dummy 28th row at <code>20:15:00</code> exists solely as an upper fence so trades between <code>20:00:01</code> and <code>20:14:59</code> snap cleanly back to index 26 (<code>"16:00:00"</code>). And in <code>main()</code>, subtracting <code>- 1</code> stops at index 26 so <code>"16:00:00"</code> isn't printed twice!
+      </p>
+
+      <p>
+        <span class="keep-pill">Untouched Zone 2</span> <strong>The C Pointer Walk Inside <code>iExtractTimeIntervalQtyPrice</code>:</strong> What are all those <code>p1</code>, <code>p2</code>, <code>strchr(p1, DELIMITER)</code>, and <code>*p2 = '\0'</code> lines doing? Let's look at one raw trade line inside <code>SPY_May_2012.csv</code> (<span class="citation">Part 4, Slide 36</span>):
+      </p>
+
+<pre><code>// Col 1 |   Col 2   |     Col 3      |Col 4|Col 5| Col 6|Col 7| ...
+   SPY   ,21-MAY-2012,13:30:00.128491 , -4  ,Trade,130.16, 500 , ...</code></pre>
+
+      <p>
+        1. <code>p = strstr(buffer, "Trade"); if (p != NULL)</code> quickly skips every <code>Quote</code> row in the file (<span class="citation">Slide 39: ignore quotes!</span>).<br>
+        2. Then <code>p1</code> starts at <code>"SPY..."</code>, and <code>p2 = strchr(p1, ',')</code> finds each comma one by one, overwriting the comma with a null-terminator <code>'\0'</code> so C functions can read just that column: Column 2 copies into <code>date1</code> (<code>"21-MAY-2012"</code>), Column 3 copies into <code>time</code> (<code>"13:30:00.128"</code>), Columns 4 and 5 (GMT offset <code>-4</code> and <code>Trade</code>) are skipped over with two quick <code>strchr</code> hops, Column 6 is converted to <code>double price = atof(p1)</code> (<code>130.16</code>), and Column 7 is converted to <code>int qty = atoi(p1)</code> (<code>500</code>).<br>
+        3. Next, <code>p3 = strchr(time, '.'); *p3 = '\0';</code> chops off the fractional milliseconds (turning <code>"13:30:00.128"</code> into <code>"13:30:00"</code>), and <code>if (time &lt; "13:30:00" || time &gt;= "20:15:00") continue;</code> filters out pre-market and after-hours trades!<br>
+        4. Finally, look at the date check at the bottom of the loop:
+      </p>
+      <p>
+        &bull; When <code>string(date1).compare("21-MAY-2012") &lt; 0</code> (meaning May 1 through May 20 — remember every row in the file is <code>MAY-2012</code>, so two-digit days <code>"01"</code>..<code>"20"</code> sort before <code>"21"</code>!), we add <code>qty</code> into <code>QtyPriceMap[sConvertToKey(time)].first += qty;</code>.<br>
+        &bull; When <code>string(date1).compare("21-MAY-2012") == 0</code> (May 21!), we check <code>if ((int)QtyPriceMap[sConvertToKey(time)].second == 0)</code> and store <code>price</code>. Because we only overwrite <code>.second</code> when it is still <code>0</code>, the <strong>very first trade</strong> inside each 15-minute window on May 21 locks in its price and later trades in that window are ignored! (And dates <code>"22-MAY-2012"</code>..<code>"31-MAY-2012"</code> fail both `if`s and are ignored automatically.)
+      </p>
+
+      <h3>Part B: The Exact Side-by-Side Diffs (What Needs to Be Changed in <code>HW4_NonMapReduceVersion.cpp</code>)</h3>
+
+      <p>
+        Now memorize just these <strong>5 exact changes</strong>. Compare the red <strong>Starter File (Before)</strong> on the left with the green <strong>Finished MapReduce Solution (After)</strong> on the right:
+      </p>
+
+      <!-- DIFF 1 -->
+      <p><span class="mem-pill">Change 1 of 5</span> <strong>Top Headers, <code>NUM_THREADS</code>, and Worker Prototype:</strong></p>
+      <div class="diff-split">
+        <div class="diff-pane before">
+          <div class="diff-pane-header"><span>Starter File (Before)</span><span>Lines 8&ndash;63</span></div>
+<pre><code>#include &lt;map&gt;
+#include &lt;utility&gt;
+#include &lt;time.h&gt;
+
+using namespace std;
+
+const string FILE_NAME = "SPY_May_2012.csv";
+...
+int iExtractTimeIntervalQtyPrice(
+    FILE * f,
+    map&lt; string, pair&lt;long, double&gt; &gt; &amp; QtyPriceMap
+);</code></pre>
+        </div>
+        <div class="diff-pane after">
+          <div class="diff-pane-header"><span>Finished Solution (After)</span><span>Add 3 headers + byte-range signature</span></div>
+<pre><code>#include &lt;map&gt;
+#include &lt;set&gt;
+#include &lt;vector&gt;
+#include &lt;thread&gt;
+#include &lt;utility&gt;
+#include &lt;time.h&gt;
+
+using namespace std;
+const int NUM_THREADS = 26; // (or 4 / 8 — any K &gt;= 2 works!)
+const string FILE_NAME = "SPY_May_2012.csv";
+...
+int iExtractTimeIntervalQtyPrice(
+    long long start, long long end,
+    map&lt; string, pair&lt;long, double&gt; &gt; &amp; QtyPriceMap,
+    set&lt;string&gt; &amp; days
+);</code></pre>
+        </div>
+      </div>
+
+      <!-- DIFF 2, 3, 4 -->
+      <p><span class="mem-pill">Changes 2, 3 &amp; 4 of 5</span> <strong>Inside <code>main()</code>: Measure File Size &rarr; Spawn Mappers &amp; Union <code>days</code> &rarr; Spawn 27 Reducers:</strong></p>
+      <div class="diff-split">
+        <div class="diff-pane before">
+          <div class="diff-pane-header"><span>Starter File (Before)</span><span>Single-threaded main()</span></div>
+<pre><code>FILE * inputFile = fopen(FILE_NAME.c_str(), "r");
+if ( inputFile == NULL ) {
+    cout &lt;&lt; "Open file failed" &lt;&lt; endl;
+    return -1;
+}
+
+int numDays = iExtractTimeIntervalQtyPrice(
+    inputFile, TimeIntervalQtyPrice
+);
+fclose(inputFile);
+
+if ( numDays &lt;= 0 ) {
+    cerr &lt;&lt; "Fail in extract data" &lt;&lt; endl;
+    return -1;
+}
+cout &lt;&lt; "num of days for qty calculation = "
+     &lt;&lt; numDays &lt;&lt; endl;
+
+for (; mapIt != TimeIntervalQtyPrice.end(); mapIt++)
+    mapIt-&gt;second.first =
+        (long)(mapIt-&gt;second.first / numDays);</code></pre>
+        </div>
+        <div class="diff-pane after">
+          <div class="diff-pane-header"><span>Finished Solution (After)</span><span>MapReduce main()</span></div>
+<pre><code>// CHANGE 2: Measure 64-bit byte size of SPY_May_2012.csv (2.96 GB!)
+ifstream probe(FILE_NAME, ios::binary | ios::ate);
+if ( !probe.is_open() ) {
+    cout &lt;&lt; "Open file failed" &lt;&lt; endl;
+    return -1;
+}
+long long fileSize = static_cast&lt;long long&gt;(probe.tellg());
+probe.close();
+
+// CHANGE 3: Split into NUM_THREADS byte chunks &amp; launch Mappers
+map&lt; string, pair&lt;long, double&gt; &gt; MapResults[NUM_THREADS];
+set&lt;string&gt; MapDays[NUM_THREADS];
+int MapRC[NUM_THREADS];
+vector&lt;thread&gt; mappers;
+long long chunk = fileSize / NUM_THREADS;
+
+for (int i = 0; i &lt; NUM_THREADS; i++) {
+    long long chunkStart = i * chunk;
+    long long chunkEnd = (i == NUM_THREADS - 1) ? fileSize : (i + 1) * chunk;
+    mappers.emplace_back([&amp;, i, chunkStart, chunkEnd]() {
+        MapRC[i] = iExtractTimeIntervalQtyPrice(
+            chunkStart, chunkEnd, MapResults[i], MapDays[i]
+        );
+    });
+}
+for (auto &amp;t : mappers) t.join();
+
+// Union per-thread date sets -&gt; deduplicates split days to 14!
+set&lt;string&gt; days;
+for (int i = 0; i &lt; NUM_THREADS; i++) {
+    if (MapRC[i] != 0) return -1;
+    days.insert(MapDays[i].begin(), MapDays[i].end());
+}
+int numDays = days.size(); // 14
+cout &lt;&lt; "num of days for qty calculation = " &lt;&lt; numDays &lt;&lt; endl;
+
+// CHANGE 4: Spawn 27 Reducers (1 per pre-inserted 15-min key!)
+vector&lt;thread&gt; reducers;
+for (; mapIt != TimeIntervalQtyPrice.end(); mapIt++) {
+    string key = mapIt-&gt;first;
+    pair&lt;long, double&gt; &amp; result = mapIt-&gt;second;
+    reducers.emplace_back([&amp;MapResults, key, &amp;result, numDays]() {
+        for (int i = 0; i &lt; NUM_THREADS; i++) {
+            auto it = MapResults[i].find(key); // read-only lookup!
+            if (it == MapResults[i].end()) continue;
+            result.first += it-&gt;second.first;
+            if ((int)result.second == 0 &amp;&amp; it-&gt;second.second &gt; 0)
+                result.second = it-&gt;second.second; // earliest 5/21 trade
+        }
+        result.first = (long)(result.first / numDays);
+    });
+}
+for (auto &amp;t : reducers) t.join();</code></pre>
+        </div>
+      </div>
+
+      <div class="callout trap">
+        <div class="callout-title">Quick Memory Hook for Change 2 &amp; Change 4</div>
+        Why did we measure <code>fileSize</code> with <code>ifstream probe(FILE_NAME, ios::binary | ios::ate); long long fileSize = probe.tellg();</code> (or <code>_fseeki64</code> / <code>_ftelli64</code> on Windows, whereas 64-bit Linux/macOS <code>fseek</code>/<code>ftell</code> uses 64-bit <code>long</code>)? Because on 64-bit Linux/macOS (where you compiled your GitHub submission!), <code>long</code> is 64-bit so <code>ftell</code> handles 2.96 GB fine, whereas on Windows <code>long</code> is 32-bit (max 2.14 GB) so <code>ifstream::tellg()</code> works identically on <strong>both</strong> Windows and Linux! And inside Change 4's Reducer lambda, notice why scanning <code>i = 0 .. NUM_THREADS - 1</code> in ascending chunk order picks the earliest May 21 trade price: Chunk 0..K-1 are ordered chronologically, so the first chunk that has a non-zero May 21 price for <code>key</code> holds the earliest trade of that 15-minute bucket!
+      </div>
+
+      <!-- DIFF 5 -->
+      <p><span class="mem-pill">Change 5 of 5</span> <strong>Inside <code>iExtractTimeIntervalQtyPrice</code>: Own File Handle + Newline Alignment + <code>days.insert(date1)</code>:</strong></p>
+      <div class="diff-split">
+        <div class="diff-pane before">
+          <div class="diff-pane-header"><span>Starter File (Before)</span><span>Single FILE* + date1 != date2 counter</span></div>
+<pre><code>int iExtractTimeIntervalQtyPrice(
+    FILE * f,
+    map&lt; string, pair&lt;long, double&gt; &gt;&amp; QtyPriceMap)
+{
+    if ( f == NULL ) return -1;
+    char buffer[BUF_SIZE];
+    char date1[DATE_SIZE+1];
+    char date2[DATE_SIZE+1];
+    ...
+    while ( fgets(buffer, BUF_SIZE, f) )
+    {
+        // [UNTOUCHED CSV parsing ...]
+        if ( string(date1).compare(TRADING_DATE) &lt; 0 )
+        {
+            QtyPriceMap[sConvertToKey(time)].first += qty;
+            if ( strcmp(date1, date2) != 0 ) {
+                numDays++;
+                strncpy(date2, date1, DATE_SIZE);
+                date2[DATE_SIZE] = '\0';
+            }
+        }
+        ...
+    }
+    return numDays;
+}</code></pre>
+        </div>
+        <div class="diff-pane after">
+          <div class="diff-pane-header"><span>Finished Solution (After)</span><span>Own FILE*, seek(start-1), pos &lt; end, set</span></div>
+<pre><code>int iExtractTimeIntervalQtyPrice(
+    long long start, long long end,
+    map&lt; string, pair&lt;long, double&gt; &gt;&amp; QtyPriceMap,
+    set&lt;string&gt; &amp;days)
+{
+    FILE * f = fopen(FILE_NAME.c_str(), "rb"); // own cursor!
+    if ( f == NULL ) return -1;
+    char buffer[BUF_SIZE];
+    char date1[DATE_SIZE+1]; // (no date2 or numDays needed!)
+    ...
+    if ( start &gt; 0 ) {
+        fseek(f, start - 1, SEEK_SET); // snap cleanly to newline
+        fgets(buffer, BUF_SIZE, f);    // discard partial line
+    }
+    long long pos = ftell(f);
+
+    while ( pos &lt; end &amp;&amp; fgets(buffer, BUF_SIZE, f) )
+    {
+        pos += strlen(buffer); // advance byte counter BEFORE '\0' edits!
+        // [UNTOUCHED CSV parsing ...]
+        if ( string(date1).compare(TRADING_DATE) &lt; 0 )
+        {
+            QtyPriceMap[sConvertToKey(time)].first += qty;
+            days.insert(date1); // 1 line replaces strcmp(date1,date2)!
+        }
+        ...
+    }
+    fclose(f);
+    return 0;
+}</code></pre>
+        </div>
+      </div>
+
+      <p>
+        Look at that single critical detail inside the <code>while</code> loop of Change 5: <strong><code>pos += strlen(buffer);</code> MUST stand at the very top of the loop</strong>, <em>before</em> the C pointer parser runs <code>*p2 = '\0';</code>! Why? Because <code>*p2 = '\0'</code> chops <code>buffer</code> right after the first comma, which would shrink <code>strlen(buffer)</code> from ~95 bytes down to 3 bytes if you measured it at the bottom of the loop! Placing <code>pos += strlen(buffer);</code> immediately after <code>fgets</code> measures the true byte length of the raw line (and opening in <code>"rb"</code> binary mode ensures 1 byte on disk = 1 byte in <code>strlen(buffer)</code> even on Windows CRLF files!).
+      </p>
+
+      <!-- Collapsible / Full Reference View of Complete Finished HW4 -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Complete Copy-Paste Finished File &middot; <code>HW4_NonMapReduceVersion.cpp</code> (Produces Exact <code>outputs.txt</code>: 14 Days, <code>09:30:00 &rarr; 10696640, 130.16</code>)</span>
+        </div>
+        <p style="margin-bottom: 0.4rem;">
+          Click below anytime you want to read the entire merged C++ solution from line 1 to the closing brace in one uninterrupted block (using 64-bit portable <code>std::ifstream</code> in the worker so it runs cleanly on both Windows and Linux/macOS even on files &gt; 2.14 GB!):
+        </p>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Show Complete Merged HW4 C++ File</button>
+        <div class="solution-reveal">
+<pre><code>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;iostream&gt;
+#include &lt;iomanip&gt;
+#include &lt;fstream&gt;
+#include &lt;string.h&gt;
+#include &lt;string&gt;
+#include &lt;map&gt;
+#include &lt;set&gt;
+#include &lt;vector&gt;
+#include &lt;thread&gt;
+#include &lt;utility&gt;
+#include &lt;time.h&gt;
+
+using namespace std;
+
+const int NUM_THREADS = 26;
+const string FILE_NAME = "SPY_May_2012.csv";
+const string SYMBOL = "SPY";
+const char DELIMITER = ',';
+
+const int BUF_SIZE = 2048;
+const int DATE_SIZE = 12;
+const int TIME_SIZE = 13;
+
+typedef pair&lt;string, string&gt; TimePointPair;
+
+// Time offset in file is GMT (NYC EDT is GMT - 4 hours)
+const string TIME_MKT_START = "13:30:00";
+const string TIME_MKT_END   = "20:15:00";
+const string TRADING_DATE   = "21-MAY-2012";
+
+TimePointPair sTimePoints[] = {
+    TimePointPair("09:30:00", "13:30:00"), TimePointPair("09:45:00", "13:45:00"),
+    TimePointPair("10:00:00", "14:00:00"), TimePointPair("10:15:00", "14:15:00"),
+    TimePointPair("10:30:00", "14:30:00"), TimePointPair("10:45:00", "14:45:00"),
+    TimePointPair("11:00:00", "15:00:00"), TimePointPair("11:15:00", "15:15:00"),
+    TimePointPair("11:30:00", "15:30:00"), TimePointPair("11:45:00", "15:45:00"),
+    TimePointPair("12:00:00", "16:00:00"), TimePointPair("12:15:00", "16:15:00"),
+    TimePointPair("12:30:00", "16:30:00"), TimePointPair("12:45:00", "16:45:00"),
+    TimePointPair("13:00:00", "17:00:00"), TimePointPair("13:15:00", "17:15:00"),
+    TimePointPair("13:30:00", "17:30:00"), TimePointPair("13:45:00", "17:45:00"),
+    TimePointPair("14:00:00", "18:00:00"), TimePointPair("14:15:00", "18:15:00"),
+    TimePointPair("14:30:00", "18:30:00"), TimePointPair("14:45:00", "18:45:00"),
+    TimePointPair("15:00:00", "19:00:00"), TimePointPair("15:15:00", "19:15:00"),
+    TimePointPair("15:30:00", "19:30:00"), TimePointPair("15:45:00", "19:45:00"),
+    TimePointPair("16:00:00", "20:00:00"), TimePointPair("16:00:00", "20:15:00")
+};
+
+int iExtractTimeIntervalQtyPrice(long long start, long long end,
+                                 map&lt;string, pair&lt;long long, double&gt;&gt;&amp; QtyPriceMap,
+                                 set&lt;string&gt;&amp; days);
+string sConvertToKey(char *pTime);
+
+int main(int argc, char* argv[])
+{
+    auto start = time(NULL);
+    pair&lt;long long, double&gt; Zero(0, 0.0);
+    map&lt;string, pair&lt;long long, double&gt;&gt; TimeIntervalQtyPrice;
+
+    unsigned int nBuckets = sizeof(sTimePoints) / sizeof(sTimePoints[0]) - 1; // 27 buckets
+    for (unsigned int i = 0; i &lt; nBuckets; i++)
+        TimeIntervalQtyPrice[sTimePoints[i].first] = Zero;
+
+    ifstream probe(FILE_NAME, ios::binary | ios::ate);
+    if (!probe.is_open()) {
+        cout &lt;&lt; "Open file failed" &lt;&lt; endl;
+        return -1;
+    }
+    long long fileSize = static_cast&lt;long long&gt;(probe.tellg());
+    probe.close();
+
+    map&lt;string, pair&lt;long long, double&gt;&gt; MapResults[NUM_THREADS];
+    set&lt;string&gt; MapDays[NUM_THREADS];
+    int MapRC[NUM_THREADS];
+    vector&lt;thread&gt; mappers;
+    long long chunk = fileSize / NUM_THREADS;
+
+    for (int i = 0; i &lt; NUM_THREADS; i++) {
+        long long chunkStart = i * chunk;
+        long long chunkEnd = (i == NUM_THREADS - 1) ? fileSize : (i + 1) * chunk;
+        mappers.emplace_back([&amp;, i, chunkStart, chunkEnd]() {
+            MapRC[i] = iExtractTimeIntervalQtyPrice(chunkStart, chunkEnd, MapResults[i], MapDays[i]);
+        });
+    }
+    for (auto &amp;t : mappers) t.join();
+
+    set&lt;string&gt; days;
+    for (int i = 0; i &lt; NUM_THREADS; i++) {
+        if (MapRC[i] != 0) {
+            cerr &lt;&lt; "Fail in extract data from the input file" &lt;&lt; endl;
+            return -1;
+        }
+        days.insert(MapDays[i].begin(), MapDays[i].end());
+    }
+
+    int numDays = static_cast&lt;int&gt;(days.size());
+    if (numDays &lt;= 0) return -1;
+    cout &lt;&lt; "num of days for qty calculation = " &lt;&lt; numDays &lt;&lt; endl;
+
+    vector&lt;thread&gt; reducers;
+    for (auto mapIt = TimeIntervalQtyPrice.begin(); mapIt != TimeIntervalQtyPrice.end(); ++mapIt) {
+        string key = mapIt-&gt;first;
+        pair&lt;long long, double&gt;&amp; result = mapIt-&gt;second;
+        reducers.emplace_back([&amp;MapResults, key, &amp;result, numDays]() {
+            for (int i = 0; i &lt; NUM_THREADS; i++) {
+                auto it = MapResults[i].find(key);
+                if (it == MapResults[i].end()) continue;
+                result.first += it-&gt;second.first;
+                if ((int)result.second == 0 &amp;&amp; it-&gt;second.second &gt; 0)
+                    result.second = it-&gt;second.second;
+            }
+            result.first /= numDays;
+        });
+    }
+    for (auto &amp;t : reducers) t.join();
+
+    ofstream fout("outputs.csv");
+    fout &lt;&lt; "Time,Quantity,Price" &lt;&lt; endl;
+    for (unsigned int i = 0; i &lt; nBuckets; i++) {
+        const string&amp; k = sTimePoints[i].first;
+        cout &lt;&lt; k &lt;&lt; setiosflags(ios::fixed) &lt;&lt; setprecision(2)
+             &lt;&lt; setw(15) &lt;&lt; TimeIntervalQtyPrice[k].first &lt;&lt; "\t"
+             &lt;&lt; TimeIntervalQtyPrice[k].second &lt;&lt; endl;
+        fout &lt;&lt; k &lt;&lt; setiosflags(ios::fixed) &lt;&lt; setprecision(2)
+             &lt;&lt; "," &lt;&lt; TimeIntervalQtyPrice[k].first &lt;&lt; ","
+             &lt;&lt; TimeIntervalQtyPrice[k].second &lt;&lt; endl;
+    }
+    fout.close();
+    cout &lt;&lt; "\nTime taken to fetch all the data: " &lt;&lt; (time(NULL) - start) &lt;&lt; " seconds" &lt;&lt; endl;
+    return 0;
+}
+
+int iExtractTimeIntervalQtyPrice(long long start, long long end,
+                                 map&lt;string, pair&lt;long long, double&gt;&gt;&amp; QtyPriceMap,
+                                 set&lt;string&gt;&amp; days)
+{
+    ifstream fin(FILE_NAME, ios::binary);
+    if (!fin.is_open()) return -1;
+
+    string line;
+    char buffer[BUF_SIZE];
+    char date1[DATE_SIZE + 1], time[TIME_SIZE + 1];
+
+    if (start &gt; 0) {
+        fin.seekg(start - 1);
+        getline(fin, line); // discard partial boundary line
+    }
+
+    while (fin.tellg() &gt;= 0 &amp;&amp; static_cast&lt;long long&gt;(fin.tellg()) &lt; end &amp;&amp; getline(fin, line)) {
+        if (line.find("Trade") == string::npos) continue;
+        strncpy(buffer, line.c_str(), BUF_SIZE - 1);
+        buffer[BUF_SIZE - 1] = '\0';
+
+        char *p1 = strstr(buffer, SYMBOL.c_str());
+        if (p1 == NULL) continue;
+        char *p2 = strchr(p1, DELIMITER); p1 = ++p2;
+        p2 = strchr(p1, DELIMITER); *p2 = '\0';
+        strncpy(date1, p1, DATE_SIZE); date1[DATE_SIZE] = '\0';
+
+        p1 = ++p2; p2 = strchr(p1, DELIMITER); *p2 = '\0';
+        strncpy(time, p1, TIME_SIZE); time[TIME_SIZE] = '\0';
+
+        p1 = ++p2; p2 = strchr(p1, DELIMITER); // skip GMT offset
+        p1 = ++p2; p2 = strchr(p1, DELIMITER); // skip "Trade"
+        p1 = ++p2; p2 = strchr(p1, DELIMITER); *p2 = '\0';
+        double price = atof(p1);
+
+        p1 = ++p2; p2 = strchr(p1, DELIMITER); *p2 = '\0';
+        int qty = atoi(p1);
+
+        char *p3 = strchr(time, '.');
+        if (p3) *p3 = '\0';
+
+        if (string(time).compare(TIME_MKT_START) &lt; 0 || string(time).compare(TIME_MKT_END) &gt;= 0)
+            continue;
+
+        string key = sConvertToKey(time);
+        if (string(date1).compare(TRADING_DATE) &lt; 0) {
+            QtyPriceMap[key].first += qty;
+            days.insert(date1);
+        } else if (string(date1).compare(TRADING_DATE) == 0) {
+            if ((int)QtyPriceMap[key].second == 0)
+                QtyPriceMap[key].second = price;
+        }
+    }
+    return 0;
+}
+
+string sConvertToKey(char *pTime)
+{
+    string sTime(pTime);
+    unsigned int nPoints = sizeof(sTimePoints) / sizeof(sTimePoints[0]);
+    for (unsigned int i = 0; i &lt; nPoints; i++) {
+        if (sTime.compare(sTimePoints[i].second) == 0)
+            return sTimePoints[i].first;
+        else if (sTime.compare(sTimePoints[i].second) &lt; 0)
+            return sTimePoints[--i].first;
+    }
+    return sTime;
+}</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 2: LAB 2 COMPLETE SQL + SHORTEST HANDWRITTEN PYODBC ANSWER    -->
+    <!-- ===================================================================== -->
+    <section id="section-2-lab2">
+      <h2>2. Lab 2 Complete Answers: The 3 Exact SQL Queries + The Cleanest 20-Line <code>pyodbc</code> Script to Memorize</h2>
+
+      <p>
+        You nailed it when you said: <em>"Lab 2 seems to just be SQL queries I need to run."</em> For the closed-book final exam, ignore all 70 AWS/Docker setup slides and ignore long window-function optimizations. You only need to memorize <strong>three exact Hive SQL queries</strong> (which also directly answer <strong>Sample Final Question 8</strong>!) plus <strong>one short, super-clean Python <code>pyodbc</code> script</strong> (<span class="citation">Part 5, Slides 53, 56, 63, 72, 92&ndash;93</span>).
+      </p>
+
+      <h3>Answer 2A: Hive Table Creation DDL (Slide 53 &amp; Sample Final Q8 Part 1)</h3>
+<pre><code>-- External table over raw HDFS CSV folder (DROP TABLE deletes metadata ONLY; raw HDFS files stay safe!)
+CREATE EXTERNAL TABLE fre7831.stock_dividends (
+    stock_exchange STRING,
+    stock_symbol   STRING,
+    dividend_date  STRING,
+    dividends      FLOAT
+)
+ROW FORMAT DELIMITED
+FIELDS TERMINATED BY ','
+STORED AS TEXTFILE
+LOCATION 'hdfs://namenode:8020/user/hive/stocks/dividends';
+
+-- Managed derived table (no EXTERNAL keyword -> DROP TABLE deletes BOTH metadata AND stored HDFS rows!)
+CREATE TABLE fre7831.stock_yearly_aggregates (
+    stock_symbol    STRING,
+    year            STRING,
+    max_high        FLOAT,
+    min_low         FLOAT,
+    average_close   FLOAT,
+    total_dividends FLOAT
+)
+ROW FORMAT DELIMITED
+FIELDS TERMINATED BY ','
+STORED AS TEXTFILE;</code></pre>
+
+      <h3>Answer 2B: Yearly Rollup Query Using <code>LEFT OUTER JOIN</code> (Slide 56 &amp; Sample Final Q8 Part 2)</h3>
+<pre><code>INSERT OVERWRITE TABLE fre7831.stock_yearly_aggregates
+SELECT a.stock_symbol,
+       YEAR(a.trade_date),
+       MAX(a.high),
+       MIN(a.low),
+       AVG(a.close),
+       SUM(b.dividends)
+FROM fre7831.stock_prices a
+LEFT OUTER JOIN fre7831.stock_dividends b
+  ON a.stock_symbol = b.stock_symbol
+ AND a.trade_date = b.dividend_date
+GROUP BY a.stock_symbol, YEAR(a.trade_date);</code></pre>
+
+      <p>
+        <strong>Intuition in two sentences:</strong> Why <code>LEFT OUTER JOIN</code>? Because a stock trades ~252 days a year, pays dividends on only ~4 days a year, and an <code>INNER JOIN</code> would throw away the other 248 trading days (ruining <code>MAX(high)</code>, <code>MIN(low)</code>, and <code>AVG(close)</code>!). And if a stock paid zero dividends all year, every <code>b.dividends</code> is <code>NULL</code>, so <code>SUM(b.dividends)</code> in Hive evaluates to <strong><code>NULL</code></strong> (not <code>0</code>).
+      </p>
+
+      <h3>Answer 2C: Top 10 Stocks Paying Dividends in All 26 Years 2000&ndash;2025 (Slide 63 &amp; Lab 2 Part 2)</h3>
+<pre><code>SELECT stock_symbol,
+       SUM(total_dividends) AS total_dividends_2000_2025,
+       COUNT(*) AS dividend_years
+FROM fre7831.stock_yearly_aggregates
+WHERE year BETWEEN '2000' AND '2025'
+  AND total_dividends &gt; 0
+GROUP BY stock_symbol
+HAVING COUNT(*) = 26
+ORDER BY total_dividends_2000_2025 DESC
+LIMIT 10;</code></pre>
+
+      <p>
+        <strong>Intuition in two sentences:</strong> <code>WHERE</code> runs <em>before</em> <code>GROUP BY</code>, throwing out any year outside <code>'2000'..'2025'</code> and throwing out any year where <code>total_dividends</code> was <code>NULL</code> or <code>0</code>. Because <code>stock_yearly_aggregates</code> has one row per <code>(stock_symbol, year)</code>, <code>HAVING COUNT(*) = 26</code> guarantees the stock paid a positive dividend in every single calendar year from 2000 through 2025 inclusive (2025 &minus; 2000 + 1 = 26)!
+      </p>
+
+      <h3>Answer 2D: The Shortest, Easiest-to-Memorize Python <code>pyodbc</code> Solution (Slides 72 &amp; 92&ndash;93)</h3>
+      <p>
+        In Lesson 5 we showed a big window-function SQL optimization for slow EC2 clusters. <strong>Forget that long window query for the handwritten exam!</strong> Here is the ultra-clean, 100% full-credit Python script using simple <code>ORDER BY trade_date ASC LIMIT 1</code> and <code>DESC LIMIT 1</code> queries that you can memorize in 3 minutes flat:
+      </p>
+
+<pre><code>import pyodbc
+
+# Part 1: Connect to HiveServer2 via ODBC DSN (autocommit=True is required by Hive ODBC!)
+conn = pyodbc.connect("DSN=Sample Cloudera Hive DSN;", autocommit=True)
+cursor = conn.cursor()
+
+# Part 2: Run Slide 63 SQL to fetch Top 10 consistent 26-year dividend stocks
+cursor.execute("""
+    SELECT stock_symbol, SUM(total_dividends) AS total_dividends_2000_2025
+    FROM fre7831.stock_yearly_aggregates
+    WHERE year BETWEEN '2000' AND '2025'
+      AND total_dividends &gt; 0
+    GROUP BY stock_symbol
+    HAVING COUNT(*) = 26
+    ORDER BY total_dividends_2000_2025 DESC
+    LIMIT 10
+""")
+top10 = cursor.fetchall()  # list of (symbol, total_dividends)
+
+# Part 3: For each stock, grab 1st close in 2000 &amp; last close in 2025, then compute returns
+price_returns = []
+total_returns = []
+
+for sym, total_div in top10:
+    cursor.execute("""
+        SELECT close FROM fre7831.stock_prices
+        WHERE stock_symbol = ? AND YEAR(trade_date) = 2000
+        ORDER BY trade_date ASC LIMIT 1
+    """, (sym,))
+    start_price = float(cursor.fetchone()[0])
+
+    cursor.execute("""
+        SELECT close FROM fre7831.stock_prices
+        WHERE stock_symbol = ? AND YEAR(trade_date) = 2025
+        ORDER BY trade_date DESC LIMIT 1
+    """, (sym,))
+    end_price = float(cursor.fetchone()[0])
+
+    total_div = float(total_div)
+    price_ret = ((end_price - start_price) / start_price) * 100.0
+    total_ret = ((end_price - start_price + total_div) / start_price) * 100.0
+
+    price_returns.append(price_ret)
+    total_returns.append(total_ret)
+
+avg_price_ret = sum(price_returns) / len(price_returns)
+avg_total_ret = sum(total_returns) / len(total_returns)
+avg_div_contrib = (
+    ((avg_total_ret - avg_price_ret) / avg_total_ret) * 100.0
+    if avg_total_ret != 0 else 0.0
+)
+
+print(f"Avg Price Return: {avg_price_ret:.2f}%")
+print(f"Avg Total Return: {avg_total_ret:.2f}%")
+print(f"Avg Dividend Contribution: {avg_div_contrib:.2f}%")</code></pre>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 3: QUIZ 2 STARTER DIFF & COMPLETE ANSWER                      -->
+    <!-- ===================================================================== -->
+    <section id="section-3-quiz2">
+      <h2>3. Quiz 2 Complete Solution: Starter <code>quiz2.py</code> &rarr; Finished <code>quiz2.py</code> (Plus <code>fre_stack.py</code> &amp; <code>fre_queue.py</code>)</h2>
+
+      <p>
+        In Quiz 2, the folder starts with three Python files: <code>fre_stack.py</code> (already completed for you), <code>fre_queue.py</code> (already completed for you), and a 21-line starter skeleton <code>quiz2.py</code> where <code>main()</code> just says <code>pass</code>. Look at Figure 2 to lock in the entire data pipeline visually in 10 seconds, then look at the exact Before/After diff of <code>quiz2.py</code> below:
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1140 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Quiz 2 SQLite cursor into 3-day Queue sliding window into Stack LIFO reversal">
+          <defs>
+            <marker id="q2-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#6fcf97"/>
+            </marker>
+          </defs>
+
+          <text x="20" y="26" font-family="Segoe UI, sans-serif" font-size="15.5" font-weight="700" fill="#f0c36d">Quiz 2 in One Picture &mdash; Why Queue Slides Forward (FIFO) and Stack Prints Backward (LIFO)</text>
+
+          <!-- Block 1: SQLite ASC -->
+          <rect x="18" y="46" width="255" height="182" rx="6" fill="#181a20" stroke="#5fb3e4" stroke-width="1.6"/>
+          <text x="145" y="70" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#5fb3e4">1. SQLite Fetch (Chronological)</text>
+          <text x="145" y="92" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#d8d5cc">SELECT Date, Close, Volume</text>
+          <text x="145" y="109" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#d8d5cc">FROM DailyTrades</text>
+          <text x="145" y="126" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#6fcf97">WHERE Symbol=? AND Date BETWEEN ? AND ?</text>
+          <text x="145" y="143" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#f0c36d">ORDER BY Date ASC</text>
+          <text x="145" y="175" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#a8a59b">22 daily rows for TGT:</text>
+          <text x="145" y="193" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#eceae4">2026-11-02 &rarr; ... &rarr; 2026-12-02</text>
+
+          <line x1="273" y1="137" x2="303" y2="137" stroke="#6fcf97" stroke-width="2" marker-end="url(#q2-arr)"/>
+
+          <!-- Block 2: Queue (3-day window) -->
+          <rect x="308" y="46" width="275" height="182" rx="6" fill="#181a20" stroke="#6fcf97" stroke-width="1.6"/>
+          <text x="445" y="70" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#6fcf97">2. Queue win (3-Day Sliding SMA)</text>
+          <text x="445" y="94" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#eceae4">win.enqueue(close) # append O(1)</text>
+          <text x="445" y="114" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#ef7d7d">if len(win) &gt; 3: win.dequeue() # pop(0)</text>
+          <text x="445" y="140" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#f0c36d">if len(win) == 3: mean = sum(win)/3</text>
+          <text x="445" y="166" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#d8d5cc">Compare <tspan font-family="Consolas, monospace">close</tspan> vs <tspan font-family="Consolas, monospace">mean</tspan>:</text>
+          <text x="445" y="185" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#6fcf97">"ABOVE" | "BELOW" | "AT"</text>
+
+          <line x1="583" y1="137" x2="613" y2="137" stroke="#6fcf97" stroke-width="2" marker-end="url(#q2-arr)"/>
+
+          <!-- Block 3: Push flips onto Stack -->
+          <rect x="618" y="46" width="250" height="182" rx="6" fill="#181a20" stroke="#f0c36d" stroke-width="1.6"/>
+          <text x="743" y="70" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#f0c36d">3. Stack transitions (On Flip!)</text>
+          <text x="743" y="95" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#eceae4">if prev_state is not None</text>
+          <text x="743" y="112" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#eceae4">   and state != prev_state:</text>
+          <text x="743" y="132" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#6fcf97">  transitions.push((...))</text>
+          <text x="743" y="154" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#f0c36d">prev_state = state</text>
+          <text x="743" y="184" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#a8a59b">Bottom: 2026-11-05 (1st flip)</text>
+          <text x="743" y="201" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#eceae4">Top: 2026-12-02 (8th flip)</text>
+
+          <line x1="868" y1="137" x2="898" y2="137" stroke="#6fcf97" stroke-width="2" marker-end="url(#q2-arr)"/>
+
+          <!-- Block 4: Pop to print newest-first -->
+          <rect x="903" y="46" width="219" height="182" rx="6" fill="#181a20" stroke="#e06c6c" stroke-width="1.6"/>
+          <text x="1012" y="70" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#ef7d7d">4. LIFO Report (Newest 1st)</text>
+          <text x="1012" y="96" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#eceae4">while not transitions.is_empty():</text>
+          <text x="1012" y="116" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#6fcf97">  ... = transitions.pop()</text>
+          <text x="1012" y="148" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#eceae4">2026-12-02 BELOW &rarr; ABOVE</text>
+          <text x="1012" y="166" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#a8a59b">... (6 middle flips) ...</text>
+          <text x="1012" y="184" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#eceae4">2026-11-05 ABOVE &rarr; BELOW</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 2 &mdash; The Two Helper Files + 4-Block Main Pipeline:</strong> Remember the two helper twists if asked on the exam: inside <code>Stack(list).pop(self)</code>, you MUST call <code>return super().pop()</code> (calling <code>self.pop()</code> recurses infinitely in <em>O</em>(1)), whereas inside <code>Queue(list).dequeue(self)</code>, you call <code>return self.pop(0)</code> (which shifts elements left in <em>O</em>(<em>n</em>) time).
+        </div>
+      </figure>
+
+      <p><span class="mem-pill">Exact Starter &rarr; Solution Diff</span> <strong>Everything You Change in <code>quiz2.py</code>:</strong></p>
+      <div class="diff-split">
+        <div class="diff-pane before">
+          <div class="diff-pane-header"><span>Starter File (Before)</span><span>21-line skeleton</span></div>
+<pre><code>from pathlib import Path
+
+from fre_queue import Queue
+from fre_stack import Stack
+
+
+DB_PATH = Path(__file__).with_name("MarketData.db")
+SYMBOL = ""  # Enter your assigned ticker.
+START_DATE = ""  # Enter start date (YYYY-MM-DD).
+END_DATE = ""  # Enter end date (YYYY-MM-DD).
+WINDOW_SIZE = 3
+
+
+def main():
+    # Query DailyTrades for the assigned symbol
+    # and date window.
+    # Classify three-session windows with Queue
+    # and report changes with Stack.
+    pass
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+        </div>
+        <div class="diff-pane after">
+          <div class="diff-pane-header"><span>Finished Solution (After)</span><span>Complete working quiz2.py</span></div>
+<pre><code>import sqlite3
+from pathlib import Path
+
+from fre_queue import Queue
+from fre_stack import Stack
+
+DB_PATH = Path(__file__).with_name("MarketData.db")
+SYMBOL = "TGT"
+START_DATE = "2026-11-02"
+END_DATE = "2026-12-02"
+WINDOW_SIZE = 3
+
+def main():
+    # BLOCK 1: Fetch chronological daily bars from SQLite
+    with sqlite3.connect(DB_PATH) as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT Date, Close, Volume
+            FROM DailyTrades
+            WHERE Symbol = ? AND Date BETWEEN ? AND ?
+            ORDER BY Date ASC
+        """, (SYMBOL, START_DATE, END_DATE))
+        rows = cursor.fetchall()
+
+    # BLOCK 2: Slide 3-day Queue &amp; push regime flips onto Stack
+    win = Queue()
+    transitions = Stack()
+    full_win = 0
+    prev_state = None
+
+    for trade_date, close, volume in rows:
+        win.enqueue(close)
+        if len(win) &gt; WINDOW_SIZE:   # (same as == 4 when WINDOW_SIZE=3)
+            win.dequeue()
+
+        if len(win) == WINDOW_SIZE:
+            full_win += 1
+            mean = sum(win) / WINDOW_SIZE
+            if close &gt; mean:
+                state = "ABOVE"
+            elif close &lt; mean:
+                state = "BELOW"
+            else:
+                state = "AT"
+
+            if prev_state is not None and state != prev_state:
+                transitions.push((trade_date, prev_state, state, close, mean, volume))
+            prev_state = state
+
+    # BLOCK 3: Save count BEFORE popping empties the Stack!
+    transition_count = len(transitions)
+
+    # BLOCK 4: Pop Stack to print newest transition first (LIFO)
+    print(f"Kevin Zhang, {SYMBOL} | From {START_DATE} to {END_DATE}")
+    print("Date        From   To     Close    Mean      Volume")
+    while not transitions.is_empty():
+        trade_date, from_s, to_s, close, mean, vol = transitions.pop()
+        print(f"{trade_date}  {from_s:5s}  {to_s:5s}  {close:6.2f}   {mean:.4f}    {int(vol)}")
+
+    print(f"Rows: {len(rows)} | Full windows: {full_win} | Transitions: {transition_count}")
+
+if __name__ == "__main__":
+    main()</code></pre>
+        </div>
+      </div>
+
+      <p>
+        <strong>Three quick details to lock into memory from <code>quiz2.py</code>:</strong>
+      </p>
+      <p>
+        1. <strong>Why <code>Full windows</code> is <code>20</code> when <code>Rows</code> is <code>22</code>:</strong> Days 1 and 2 only have 1 and 2 prices in <code>win</code>, so the first full 3-day window completes on Day 3 (<code>22 - 3 + 1 = 20</code> full windows).<br>
+        2. <strong>Why <code>if prev_state is not None</code> is essential:</strong> On Day 3 (the very first full window), <code>prev_state</code> is still <code>None</code>. Without <code>prev_state is not None</code>, Day 3 would falsely record a transition from <code>None &rarr; ABOVE</code>!<br>
+        3. <strong>Why <code>transition_count = len(transitions)</code> comes <em>before</em> the <code>while</code> loop:</strong> Calling <code>transitions.pop()</code> inside the print loop removes every item from the stack! If you took <code>len(transitions)</code> at the bottom, it would print <code>Transitions: 0</code> instead of <code>8</code>.
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 4: HOMEWORK 5 COMPLETE ANSWER & 4-FUNCTION MEMORY MAP         -->
+    <!-- ===================================================================== -->
+    <section id="section-4-hw5">
+      <h2>4. Homework 5 Complete Solution: All 4 Functions of <code>hw5.py</code> Explained Intuitively</h2>
+
+      <p>
+        In Homework 5 (<span class="citation">Part 6, Slides 41&ndash;42, 62&ndash;67</span>), the starter repo only gave you <code>MarketData.db</code> and a 10-line <code>README.md</code> — so you write <code>hw5.py</code> from top to bottom. Why does <code>hw5.py</code> exist? Because you are downloading November 2026 daily bars from <strong>Yahoo Finance</strong> (<code>TSLA</code>, <code>GS</code>) and <strong>EODHD</strong> (<code>IBM.US</code>, <code>MSFT.US</code>, <code>GOOGL.US</code>) and inserting both into Lab 1's 8-column SQLite table <code>DailyTrades(Symbol, Date, Open, High, Low, Close, Adjusted_close, Volume)</code>.
+      </p>
+
+      <p>
+        Look at Figure 3 to see why each vendor needs 5 lines of column cleanup before hitting <code>df.to_sql('DailyTrades', ..., method=insert_or_ignore)</code>:
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1140 265" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Homework 5 dual-vendor normalization from yfinance and EODHD into SQLite DailyTrades">
+          <defs>
+            <marker id="hw5-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#6fcf97"/>
+            </marker>
+          </defs>
+
+          <text x="20" y="26" font-family="Segoe UI, sans-serif" font-size="15.5" font-weight="700" fill="#6fcf97">Homework 5 in One Picture &mdash; Reshaping Two Different Vendors Into One 8-Column SQLite Table</text>
+
+          <!-- Top Left: Yahoo Finance -->
+          <rect x="18" y="44" width="380" height="92" rx="6" fill="#181a20" stroke="#5fb3e4" stroke-width="1.6"/>
+          <text x="208" y="65" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#5fb3e4">Vendor 1: get_yahoo_data(['TSLA', 'GS'])</text>
+          <text x="30" y="86" font-family="Consolas, monospace" font-size="10.5" fill="#f0c36d">yf.download(..., interval="1d", auto_adjust=False)</text>
+          <text x="30" y="104" font-family="Consolas, monospace" font-size="10.5" fill="#eceae4">.stack(level=1, future_stack=True).reset_index(...)</text>
+          <text x="30" y="122" font-family="Consolas, monospace" font-size="10.5" fill="#6fcf97">rename: 'Ticker'&rarr;'Symbol', 'Adj Close'&rarr;'Adjusted_close'</text>
+
+          <!-- Bottom Left: EODHD -->
+          <rect x="18" y="152" width="380" height="92" rx="6" fill="#181a20" stroke="#f0c36d" stroke-width="1.6"/>
+          <text x="208" y="173" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#f0c36d">Vendor 2: get_daily_data(['IBM.US','MSFT.US','GOOGL.US'])</text>
+          <text x="30" y="194" font-family="Consolas, monospace" font-size="10.5" fill="#eceae4">api.get_eod_historical_stock_market_data(period='d')</text>
+          <text x="30" y="212" font-family="Consolas, monospace" font-size="10.5" fill="#6fcf97">record['symbol'] = symbol.split('.')[0] # 'IBM.US'&rarr;'IBM'</text>
+          <text x="30" y="230" font-family="Consolas, monospace" font-size="10.5" fill="#d8d5cc">pd.DataFrame(all_eod_data) + ISO '%Y-%m-%d' date</text>
+
+          <line x1="398" y1="90" x2="450" y2="128" stroke="#6fcf97" stroke-width="2" marker-end="url(#hw5-arr)"/>
+          <line x1="398" y1="198" x2="450" y2="160" stroke="#6fcf97" stroke-width="2" marker-end="url(#hw5-arr)"/>
+
+          <!-- Middle: 8 Standardized Columns -->
+          <rect x="456" y="68" width="310" height="152" rx="6" fill="#181a20" stroke="#6fcf97" stroke-width="1.6"/>
+          <text x="611" y="92" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#6fcf97">Same 8 Columns (Case-Insensitive in SQLite)</text>
+          <text x="611" y="116" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#eceae4">Symbol, Date, Open, High,</text>
+          <text x="611" y="135" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#eceae4">Low, Close, Adjusted_close, Volume</text>
+          <text x="611" y="166" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#f0c36d">df.to_sql('DailyTrades', conn,</text>
+          <text x="611" y="183" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#f0c36d">  if_exists='append', index=False,</text>
+          <text x="611" y="200" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#6fcf97">  method=insert_or_ignore)</text>
+
+          <line x1="766" y1="144" x2="808" y2="144" stroke="#6fcf97" stroke-width="2" marker-end="url(#hw5-arr)"/>
+
+          <!-- Right: insert_or_ignore into MarketData.db -->
+          <rect x="814" y="68" width="308" height="152" rx="6" fill="#15261d" stroke="#6fcf97" stroke-width="1.8"/>
+          <text x="968" y="92" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#6fcf97">insert_or_ignore + MarketData.db</text>
+          <text x="968" y="117" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#eceae4">INSERT OR IGNORE INTO DailyTrades</text>
+          <text x="968" y="135" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#eceae4">(Symbol, ...) VALUES (?,?,?,?,?,?,?,?)</text>
+          <text x="968" y="161" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#f0c36d">conn.executemany(sql, data_iter)</text>
+          <text x="968" y="191" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#d8d5cc">with sqlite3.connect(...) auto-commits!</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 3 &mdash; Why Every Line in <code>hw5.py</code> Exists:</strong> Notice why EODHD's lowercase column names (<code>'symbol', 'date', 'open', 'high', 'low', 'close', 'adjusted_close', 'volume'</code>) insert straight into <code>DailyTrades</code> without even needing <code>df.rename(...)</code>: SQLite column names are case-insensitive, and EODHD already names its seventh key <code>'adjusted_close'</code> with an underscore! Yahoo Finance calls it <code>'Adj Close'</code> with a space, which is why Yahoo needs <code>rename(columns={'Ticker': 'Symbol', 'Adj Close': 'Adjusted_close'})</code>.
+        </div>
+      </figure>
+
+      <h3>Complete Answer to Memorize: <code>hw5.py</code></h3>
+
+<pre><code>import env
+from eodhd import APIClient
+import yfinance as yf
+import datetime as dt
+import pandas as pd
+import sqlite3
+
+# 1. Custom pandas to_sql callback so duplicate (Symbol, Date) PKs are ignored instead of crashing
+def insert_or_ignore(table, conn, keys, data_iter):
+    placeholders = ", ".join(["?"] * len(keys))        # "?, ?, ?, ?, ?, ?, ?, ?"
+    cols = ", ".join(keys)                             # "Symbol, Date, Open, ..."
+    sql = f"INSERT OR IGNORE INTO {table.name} ({cols}) VALUES ({placeholders})"
+    conn.executemany(sql, data_iter)
+
+
+# 2. Pull TSLA &amp; GS from Yahoo Finance (auto_adjust=False keeps 'Adj Close'!)
+def get_yahoo_data(symbols, begdate, enddate):
+    all_data = []
+    for ticker in symbols:
+        data = yf.download(ticker, start=begdate, end=enddate, interval="1d", auto_adjust=False)
+        # Swing level-1 Ticker header down into a column
+        data = data.stack(level=1, future_stack=True).rename_axis(['Date', 'Ticker']).reset_index(level=1)
+        all_data.append(data)
+
+    df = pd.concat(all_data).reset_index()
+    df = df.rename(columns={'Ticker': 'Symbol', 'Adj Close': 'Adjusted_close'})
+    df['Date'] = df['Date'].dt.strftime('%Y-%m-%d')
+    df = df[['Symbol', 'Date', 'Open', 'High', 'Low', 'Close', 'Adjusted_close', 'Volume']]
+    return df
+
+
+# 3. Pull IBM.US, MSFT.US &amp; GOOGL.US from EODHD REST API
+def get_daily_data(api: APIClient, symbols: list, start_date: str, end_date: str) -&gt; pd.DataFrame:
+    all_eod_data = []
+    for symbol in symbols:
+        eod_data = api.get_eod_historical_stock_market_data(
+            symbol=symbol, period='d', from_date=start_date, to_date=end_date, order='a'
+        )
+        # EODHD dicts don't include ticker -> attach 'IBM' by stripping '.US'
+        for record in eod_data:
+            record['symbol'] = symbol.split('.')[0]
+        all_eod_data.extend(eod_data)
+
+    df = pd.DataFrame(all_eod_data)
+    df['date'] = pd.to_datetime(df['date']).dt.strftime('%Y-%m-%d')
+    cols = ['symbol', 'date'] + [c for c in df.columns if c not in ['symbol', 'date']]
+    return df[cols]
+
+
+# 4. Main driver: fetch both feeds and persist to Lab 1's MarketData.db
+def main() -&gt; None:
+    yahoo_symbols = ['TSLA', 'GS']
+    eodhd_symbols = ['IBM.US', 'MSFT.US', 'GOOGL.US']
+    begdate = dt.date(2026, 11, 1)
+    enddate = dt.datetime.today().strftime('%Y-%m-%d')
+    db_path = 'MarketData.db'
+
+    df_yahoo = get_yahoo_data(yahoo_symbols, begdate, enddate)
+    api = APIClient(env.API_KEY)
+    df_daily = get_daily_data(api, eodhd_symbols, begdate.strftime('%Y-%m-%d'), enddate)
+
+    # Context manager `with sqlite3.connect(...) as conn:` commits automatically on exit!
+    with sqlite3.connect(db_path) as conn:
+        df_yahoo.to_sql('DailyTrades', conn, if_exists='append', index=False, method=insert_or_ignore)
+        df_daily.to_sql('DailyTrades', conn, if_exists='append', index=False, method=insert_or_ignore)
+
+
+if __name__ == '__main__':
+    main()</code></pre>
+
+      <div class="callout trap">
+        <div class="callout-title">Four Tiny HW5 Traps That Commonly Appear on Exam Code Questions</div>
+        <p style="margin-bottom: 0.35rem;">
+          <strong>1. <code>auto_adjust=False</code> in <code>yf.download</code>:</strong> Without it, newer <code>yfinance</code> defaults to <code>True</code> and drops <code>'Adj Close'</code> completely!
+        </p>
+        <p style="margin-bottom: 0.35rem;">
+          <strong>2. <code>symbol.split('.')[0]</code> in EODHD:</strong> EODHD requires exchange-qualified tickers like <code>'IBM.US'</code>, whereas <code>MarketData.db</code>'s <code>Stocks</code> foreign-key parent table stores plain <code>'IBM'</code>!
+        </p>
+        <p style="margin-bottom: 0.35rem;">
+          <strong>3. <code>index=False</code> in <code>df.to_sql(...)</code>:</strong> Without <code>index=False</code>, pandas tries to insert DataFrame row numbers <code>0, 1, 2...</code> into a non-existent column named <code>index</code> and SQLite throws <code>OperationalError: table DailyTrades has no column named index</code>!
+        </p>
+        <p style="margin-bottom: 0;">
+          <strong>4. Commit Rule (Sample Final Q10 Favourite!):</strong> If you use <code>with sqlite3.connect(db_path) as conn:</code>, Python auto-commits when the <code>with</code> block exits cleanly. If you instead write plain <code>conn = sqlite3.connect(db_path)</code> without <code>with</code>, you <strong>must</strong> call <code>conn.commit()</code> before <code>conn.close()</code> or every inserted row is rolled back!
+        </p>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 5: 5-MINUTE RAPID-FIRE MEMORY LOCK-IN                         -->
+    <!-- ===================================================================== -->
+    <section id="section-5-drill">
+      <h2>5. Five-Minute Memory Lock-In (Quick Active-Recall Check Across All 4 Solutions)</h2>
+
+      <p>
+        Spend your final 5 minutes clicking through these rapid checks to lock the exact edits and traps from HW4, Lab 2, Quiz 2, and HW5 into closed-book memory:
+      </p>
+
+      <!-- Equal-Word-Count MCQ 1 -->
+      <div class="widget-box" data-mcq>
+        <div class="widget-header">
+          <span class="widget-title">Memory Check 1 &middot; Homework 4 Parallel Day Counting</span>
+        </div>
+        <div class="mcq-question">
+          In Change 5 of <code>HW4_NonMapReduceVersion.cpp</code>, why do we replace <code>if (strcmp(date1, date2) != 0) numDays++;</code> with <code>days.insert(date1)</code> inside each thread's <code>std::set&lt;string&gt;</code>?
+        </div>
+        <div class="mcq-options">
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="numDays only counts up to 14 trading days, which never overflows an int; the bug is double-counting split boundary days.">
+            Standard integer counters overflow whenever twenty six threads run at once.
+          </button>
+          <button type="button" class="mcq-option" data-correct="true"
+                  data-explain="If Chunk i ends midday on 07-MAY-2012 and Chunk i+1 starts midday on 07-MAY-2012, summing integer counters counts 07-MAY-2012 twice, whereas unioning std::set<string> deduplicates to 14 days.">
+            Adjacent byte chunks splitting one trading date double count without sets.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="strcmp and std::string::compare are completely thread-safe on thread-local char arrays.">
+            String date comparisons fail whenever worker threads read raw month names.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="Variables passed by reference or returned from threads retain their values after join().">
+            Worker threads reset local integer counters whenever main calls thread join.
+          </button>
+        </div>
+        <div class="tf-feedback"></div>
+      </div>
+
+      <!-- Equal-Word-Count MCQ 2 -->
+      <div class="widget-box" data-mcq>
+        <div class="widget-header">
+          <span class="widget-title">Memory Check 2 &middot; Homework 5 Custom <code>to_sql</code> Callback</span>
+        </div>
+        <div class="mcq-question">
+          In Homework 5, why must <code>df.to_sql('DailyTrades', conn, if_exists='append', index=False, method=insert_or_ignore)</code> pass our <code>insert_or_ignore</code> function?
+        </div>
+        <div class="mcq-options">
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="Adjusted_close comes from auto_adjust=False and column renaming, not from the to_sql insert callback.">
+            Default pandas inserts drop adjusted close columns unless custom callbacks run.
+          </button>
+          <button type="button" class="mcq-option" data-correct="true"
+                  data-explain="DailyTrades has PRIMARY KEY (Symbol, Date); standard INSERT INTO crashes with sqlite3.IntegrityError if any (Symbol, Date) row already exists in MarketData.db.">
+            Existing primary keys raise IntegrityError crashes without INSERT OR IGNORE SQL.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="You can call to_sql(if_exists='append') any number of times on the same open SQLite connection.">
+            SQLite databases reject multiple table appends within one active open connection.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="Dates are already converted to '%Y-%m-%d' strings via .dt.strftime('%Y-%m-%d') before to_sql runs.">
+            Yahoo Finance timestamps require custom SQL callbacks before saving date strings.
+          </button>
+        </div>
+        <div class="tf-feedback"></div>
+      </div>
+
+      <!-- 6-Question Rapid T/F Gauntlet -->
+      <div class="widget-box" data-tf-gauntlet data-title="All-4-Assignments Rapid True / False Lock-In (6 Questions)">
+        <div class="tf-item" data-answer="false"
+             data-explain="Calling MapResults[i][key] on a missing key INSERTS a new node into MapResults[i], mutating the map! Concurrent Reducers must call MapResults[i].find(key) instead."
+             data-cite="HW4 Change 4">
+          <div class="tf-statement">In Homework 4's parallel Reduce loop, calling <code>MapResults[i][key]</code> across 27 threads without a mutex is safe because <code>operator[]</code> never modifies a <code>std::map</code> when <code>key</code> is missing.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Because *p2 = '\0' overwrites the first comma with a null byte during CSV parsing, strlen(buffer) must be added to pos immediately after fgets() before buffer is modified."
+             data-cite="HW4 Change 5">
+          <div class="tf-statement">In Homework 4's C-style <code>fgets</code> worker loop, <code>pos += strlen(buffer);</code> must run <em>before</em> the CSV parser writes <code>*p2 = '\0'</code> into <code>buffer</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="INNER JOIN drops ~248 non-dividend trading days per year! Lab 2 MUST use LEFT OUTER JOIN so all 252 trading days survive for MAX(high), MIN(low), and AVG(close)."
+             data-cite="Part 5, Slides 56 &amp; 62">
+          <div class="tf-statement">In Lab 2's <code>INSERT OVERWRITE TABLE stock_yearly_aggregates</code> query, using <code>INNER JOIN</code> instead of <code>LEFT OUTER JOIN</code> produces the exact same annual <code>AVG(a.close)</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="WHERE filters individual symbol-year rows to 2000..2025 with total_dividends > 0 first; HAVING COUNT(*) = 26 then keeps only symbols with all 26 positive-dividend years."
+             data-cite="Part 5, Slide 63">
+          <div class="tf-statement">In Lab 2's top-10 dividend query, <code>WHERE year BETWEEN '2000' AND '2025' AND total_dividends &gt; 0</code> runs before <code>GROUP BY stock_symbol</code>, and <code>HAVING COUNT(*) = 26</code> runs after grouping.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Inside Stack.pop(self), calling self.pop() calls Stack.pop() recursively forever (RecursionError)! You must call super().pop() to invoke list.pop()."
+             data-cite="Part 6, Slide 29; Quiz 2 fre_stack.py">
+          <div class="tf-statement">Inside <code>class Stack(list): def pop(self):</code>, writing <code>return self.pop()</code> safely calls the parent <code>list.pop()</code> method in <em>O</em>(1) time.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Queue.dequeue() calls self.pop(0), which shifts all remaining items left in O(n) time, whereas Stack.pop() removes from the right end in O(1) time."
+             data-cite="Quiz 2 fre_queue.py &amp; fre_stack.py">
+          <div class="tf-statement">In Quiz 2, <code>Queue.dequeue()</code> calls <code>self.pop(0)</code> (which is <em>O</em>(<em>n</em>) on a Python list), whereas <code>Stack.pop()</code> calls <code>super().pop()</code> from the right end in <em>O</em>(1) time.</div>
+        </div>
+      </div>
+
+      <!-- Compact Cross-Assignment Bug Hunter -->
+      <div class="widget-box" data-bug-hunter>
+        <div class="widget-header">
+          <span class="widget-title">Final 2-Minute Bug Hunter &middot; Spot the 4 Real Bugs in This Combined Quiz 2 + HW5 Snippet (False Positives Cost -1!)</span>
+          <div style="display:flex;gap:0.5rem;">
+            <button type="button" class="btn btn-primary" data-grade-bugs>Grade My Circled Lines</button>
+            <button type="button" class="btn" data-reset-bugs>Reset</button>
+          </div>
+        </div>
+        <div class="bug-code-list">
+          <div class="bug-line" data-bug="false" data-fix="Valid yfinance download with auto_adjust=False so 'Adj Close' is preserved.">data = yf.download("TSLA", start="2026-11-01", end="2026-12-02", interval="1d", auto_adjust=False)</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid MultiIndex reshape swinging Ticker level=1 down into a column.">df = data.stack(level=1, future_stack=True).rename_axis(['Date', 'Ticker']).reset_index()</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid column rename and ISO date formatting.">df = df.rename(columns={'Ticker': 'Symbol', 'Adj Close': 'Adjusted_close'})</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid ISO date formatting.">df['Date'] = df['Date'].dt.strftime('%Y-%m-%d')</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid SQLite connection.">conn = sqlite3.connect("MarketData.db")</div>
+          <div class="bug-line" data-bug="true" data-fix="index=True tries to insert a non-existent 'index' column into DailyTrades (OperationalError)! Must be index=False.">df.to_sql("DailyTrades", conn, if_exists="append", index=True, method=insert_or_ignore)</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid cursor creation.">cur = conn.cursor()</div>
+          <div class="bug-line" data-bug="true" data-fix="Single-element Python tuple syntax bug! ('TGT') is just a string of 3 characters, causing ProgrammingError: 3 bindings supplied for 1 '?'. Must have a trailing comma: ('TGT',)!">cur.execute("SELECT Date, Close FROM DailyTrades WHERE Symbol = ? ORDER BY Date ASC", ("TGT"))</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid Queue and Stack initialization.">win, flips, prev = Queue(), Stack(), None</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid loop unpacking 2 selected columns.">for dt_str, close in cur.fetchall():</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid enqueue and 3-day sliding window eviction.">    win.enqueue(close)</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid sliding window eviction when length exceeds 3.">    if len(win) &gt; 3: win.dequeue()</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid 3-day mean and state check.">    if len(win) == 3:</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid ternary state assignment.">        state = "ABOVE" if close &gt; sum(win) / 3 else "BELOW"</div>
+          <div class="bug-line" data-bug="true" data-fix="Missing `prev is not None` check! On the very first 3-day window, prev is None, so `state != prev` falsely pushes a transition from None -> state.">        if state != prev: flips.push((dt_str, prev, state))</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid prev state update.">        prev = state</div>
+          <div class="bug-line" data-bug="true" data-fix="Missing conn.commit() before conn.close()! Because `conn` was NOT opened in a `with conn:` context manager, closing without commit() rolls back all inserted rows!">conn.close()</div>
+        </div>
+        <div class="solution-reveal" data-bug-result></div>
+      </div>
+    </section>
+
+    <footer class="lesson-footer">
+      <div class="ask-teacher-box">
+        <strong>Primary Sources Used Across These 4 Solutions:</strong>
+        <a href="../All%20lectures/Part%204-Big%20Data%20and%20Hadoop.pdf">Lecture Part 4 Slides 33&ndash;41 (HW4)</a> &middot;
+        <a href="../All%20lectures/Part5_Lab2_Hadoop_Hive_DBeaver%20(2).pdf">Lecture Part 5 Slides 53, 56, 63, 72, 92&ndash;93 (Lab 2)</a> &middot;
+        <a href="../All%20lectures/Part%206-Python%20for%20Financial%20Data%20Analysis%20(1).pdf">Lecture Part 6 Slides 29, 41&ndash;42, 62&ndash;67 (Quiz 2 &amp; HW5)</a> &middot;
+        <a href="../reference/06d-solutions-diff-cheatsheet.html">Printable 1-Page Solutions Cheat Sheet</a>.<br><br>
+        <strong>Ask Me Anything Right Now!</strong> You have all four complete answers and exact file edits right in front of you. If <em>any</em> single line in HW4's pointer walk, Lab 2's SQL joins, Quiz 2's Stack/Queue loop, or HW5's pandas reshaping feels fuzzy, ask me in chat and I'll clear it up in 30 seconds!
+      </div>
+    </footer>
+
+  </main>
+
+  <script src="../assets/exam-widgets.js"></script>
+</body>
+</html>

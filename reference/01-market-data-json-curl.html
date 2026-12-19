@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FRE 7831 Reference 01 — Part 1 (Market Data &amp; JSON) + HW1 Complete Fact Sheet</title>
+  <link rel="stylesheet" href="../assets/tufte-course.css">
+</head>
+<body>
+  <nav class="course-nav">
+    <span class="brand">NYU FRE 7831 &middot; Reference 01</span>
+    <div class="nav-links">
+      <a href="00-glossary-and-syllabus.html">00 Syllabus &amp; Glossary</a>
+      <a href="01-market-data-json-curl.html"><strong>01 Part 1 + HW1 Fact Sheet</strong></a>
+      <a href="../lessons/0001-market-data-and-json.html">Back to Lesson 0001 &rarr;</a>
+    </div>
+  </nav>
+
+  <header>
+    <p class="eyebrow">Printable Reference Sheet 01 &middot; Lecture Part 1 (All 78 Slides) + Homework 1</p>
+    <h1>Market Data, JSON &amp; HW1 C++ Complete Fact Sheet</h1>
+    <p class="subtitle">Every single definition, hierarchy branch, identifier code, JSON rule, and HW1 C++ line from Part 1 &amp; HW1.</p>
+  </header>
+
+  <section>
+    <h2>1. Foundations &amp; The 6 Asset Classes (Slides 2–9, 26–27)</h2>
+    <ul>
+      <li><strong>Two Core Market-Data Challenges</strong> <span class="citation">Slide 2</span>: (1) Volume of traded securities, (2) Content complexity (<strong>over 500 statistical facts</strong> at least).</li>
+      <li><strong>3 Characteristics of Market Data</strong> <span class="citation">Slide 2</span>: <em>Entities</em>, <em>Attributes</em>, and <em>Relationships</em>.</li>
+      <li><strong>4-Level Taxonomy Hierarchy</strong> <span class="citation">Slides 5, 9</span>: <strong>Data classes</strong> (also called <em>domains</em>: Reference, Business, Static) &rarr; <strong>Data subclasses</strong> &rarr; <strong>Data types</strong> &rarr; <strong>Data subtypes</strong>.</li>
+      <li><strong>6 Asset Classes &amp; Subclasses</strong> <span class="citation">Slides 4, 26–27</span>:
+        <ol>
+          <li><strong>Debt / Fixed Income:</strong> Loans; Bonds (<em>Government, Corporate, Agency, Municipal, Structured products, Floating rate notes</em>).</li>
+          <li><strong>Equity:</strong> <em>Common stock, Preferred stock, Rights, Warrants</em>.</li>
+          <li><strong>Money Market:</strong> <em>Currencies (FX spot &amp; forwards), Short-term paper (Commercial paper, Bankers acceptances), Deposits, Interbank rates, Swaps</em>.</li>
+          <li><strong>Derivatives:</strong> <em>Options, Futures</em>.</li>
+          <li><strong>Indices:</strong> <em>Exchanges, Agencies, Bonds, Geographic markets</em>.</li>
+          <li><strong>Collective Investments (Funds):</strong> <em>Mutual funds, Unit investment trusts (UITs), Money market funds, Exchange traded funds (ETFs)</em>.</li>
+        </ol>
+      </li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>2. Class 1: Reference Data &amp; All Identifier Codes (Slides 6, 11–20)</h2>
+    <p><strong>Two Functions</strong> <span class="citation">Slide 13</span>: (1) Unique identification at the <em>issuer</em>, <em>instrument</em>, and <em>market</em> levels; (2) Basic descriptive information defining those items. <strong>Two Subclasses:</strong> (1) <em>Primary keys ("backbone")</em> — independent of any coding standard; (2) <em>Data source identifiers</em> — vendor coding schemes cross-referenced to primary keys.</p>
+    <p><strong>Backbone E-R Chain (Sample Final Q1!)</strong> <span class="citation">Slides 12, 15, 25</span>: Optional 1-to-many (<code>1</code> to <code>1..*</code>): an <strong>Issuer</strong> issues one or more <strong>Instruments</strong>, which are quoted/traded on one or more <strong>Markets</strong>. Listing &ne; trading (<code>NYSE:IBM</code> is listed on NYSE, but trades on Nasdaq, Direct Edge, BATS <span class="citation">Slide 11</span>). <strong>Sponsored ADR</strong> (<code>TSX:SU</code> &amp; <code>NYSE:SU</code>): company chose US ADR listing; <strong>equivalent shareholder rights</strong>, <strong>only currency differs</strong> <span class="citation">Slide 11</span>.</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Level</th>
+          <th>Identifier Codes &amp; Exact Facts (Slides 16–19)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Issuer IDs</strong><br><span class="citation">Slide 19</span></td>
+          <td><strong>DUNS number</strong> (Dun &amp; Bradstreet; identifies registered corporations globally — <em>closest to an accepted global standard</em>); <strong>CUSIP6</strong> (first 6 characters of CUSIP, e.g., <code>38259P</code> for Alphabet); <strong>Bloomberg Company ID</strong>; <strong>Reuters Organization ID</strong>.</td>
+        </tr>
+        <tr>
+          <td><strong>Instrument IDs</strong><br><span class="citation">Slides 16–17</span></td>
+          <td><strong>CUSIP</strong> (9-char US &amp; North America; issued/managed by <em>Standard &amp; Poor's</em> for the <em>American Bankers Association</em>; Class A <code>GOOGL</code> = <code>38259P508</code> vs. Class C <code>GOOG</code> = <code>38259P706</code>); <strong>ISIN</strong> (International); <strong>Common</strong> (Europe); <strong>Euroclear</strong> (Europe); <strong>Valoren</strong> (Switzerland / Telekurs SA — both domestic &amp; international); <strong>Wert</strong> (official clearing code for Germany); <strong>SICOVAM</strong> (France).</td>
+        </tr>
+        <tr>
+          <td><strong>Market IDs</strong><br><span class="citation">Slide 18</span></td>
+          <td><strong>Ticker symbols</strong> (alphanumeric, issued/managed by exchanges; one CUSIP <code>084670108</code> can be <code>BRK-A</code>, <code>BRK.A</code>, or <code>BRK A</code>); <strong>QUICK</strong> (Japan); <strong>SEDOL</strong> (London Stock Exchange); <strong>RIC</strong> (Reuters Instrument Code).</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>3. Class 2: Business Data — Global (5) vs. Asset-Specific (6) (Slides 7, 21–54)</h2>
+    <p>Business data refers to the broadest universe of context and contains the <strong>largest number of logical attributes</strong> <span class="citation">Slide 21</span>.</p>
+    <div class="ref-grid">
+      <div class="ref-card">
+        <h3>A. Global Business Data (5 Data Types)</h3>
+        <ol>
+          <li><strong>Security descriptive data</strong> <span class="citation">Slides 26–30</span>: Details, 6 asset classes, features, classifications, <strong>13 third parties</strong> (lead/co-manager, underwriter, trustee, counsel, paying/re-marketing/tender/transfer/escrow/clearing/information agent, registrar, financial advisor), and <strong>Conversion terms</strong> (3 concepts: <em>conversion terms</em> [exercise rules], <em>conversion events</em> [history + future schedule], <em>conversion details</em> [free-form text]).</li>
+          <li><strong>Trading data</strong> <span class="citation">Slides 31–35</span>:
+            <ul>
+              <li><em>Pricing:</em> <strong>End of day</strong> (benchmark) vs. <strong>Time and sales</strong> (individual trade time, block size, execution price, bid/ask). <em>Trade fact</em> (open, high, low, bid, ask, last, close, volume) vs. <em>Trade value</em> (actual number). <em>Nominal / subject quote</em> = non-binding market-maker estimate.</li>
+              <li><em>Aggregated:</em> Total market volume, turnover, advancers, decliners, unchanged, # trades, indices.</li>
+              <li><em>Market rules:</em> Trading calendars, holiday calendars, settlement conventions, regulatory details.</li>
+            </ul>
+          </li>
+          <li><strong>Ratings</strong> <span class="citation">Slide 38</span>: 2 levels — <strong>Security</strong> (rating, watch-list, reviewed) &amp; <strong>Corporate</strong> (issuer creditworthiness).</li>
+          <li><strong>Issuer &amp; corporate</strong> <span class="citation">Slides 40–42</span>: Issuer details (name, incorporation, address, key personnel); Performance (Balance sheet [assets, liabilities, equity, reserves, investments], Cash flows, Income stmt, Ratios); Industry classifications (<strong>SIC, MSCI, GICS, DJ STOXX, ICB</strong>); Ownership.</li>
+          <li><strong>Relations &amp; constituents</strong> <span class="citation">Slide 44</span>: 2 levels — <strong>Issuer level</strong> (wholly owned subsidiary, minority interest, joint venture) &amp; <strong>Instrument level</strong> (funds, indices, basket securities).</li>
+        </ol>
+      </div>
+
+      <div class="ref-card">
+        <h3>B. Asset-Specific Business Data (6 Data Types)</h3>
+        <ol>
+          <li><strong>Corporate actions</strong> <span class="citation">Slides 46–48</span> — 3 branches:
+            <ul>
+              <li><em>Execution of terms:</em> Dividends, Income payments, Capital changes, Redemptions.</li>
+              <li><em>Failure to meet terms:</em> Missed payment, Maturity extensions.</li>
+              <li><em>General announcements:</em> Corporate announcements, News stories, Personnel changes.</li>
+            </ul>
+          </li>
+          <li><strong>Terms &amp; conditions</strong> <span class="citation">Slides 46, 49–50</span>: Legal structure (primarily <strong>fixed income</strong>). All 6 subtypes (Summary, Redemption, Floating rate notes, Sinking funds, Municipal bonds, Structured products) have <em>Terms &amp; Details</em>; only <strong>Redemption, FRNs, and Sinking funds</strong> have scheduled <em>Events</em>.</li>
+          <li><strong>Payment information</strong> <span class="citation">Slide 51</span>: Guaranteed cash flows / income stream (payment terms, events, details).</li>
+          <li><strong>Collective investment details</strong> <span class="citation">Slide 52</span>: Funds made of other securities (management, holdings, performance, risk measures).</li>
+          <li><strong>Clearing information</strong> <span class="citation">Slide 53</span>: Post-trade matching &amp; confirmation (clearing details, regulatory conventions, clearing agencies).</li>
+          <li><strong>Tax information</strong> <span class="citation">Slide 54</span>: Sale/income tax treatment (country details, payment rules, documents, tax rules, tax notes).</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>4. Class 3: Static Data &amp; JSON Rules (Slides 8, 55–74)</h2>
+    <div class="ref-grid">
+      <div class="ref-card">
+        <h3>Static Data ("Domain / Lookup Data")</h3>
+        <ul>
+          <li>Minimizes feed size and speeds processing by mapping coded values via a <strong>lookup table</strong> <span class="citation">Slide 55</span>.</li>
+          <li><strong>Global static data</strong> <span class="citation">Slide 56</span>: <strong>3-char ISO</strong> currency codes; <strong>both 2- and 3-char ISO</strong> country codes; <strong>MIC</strong> (Marketing/Market Identification Code) for exchanges; SIC &amp; MSCI industry codes.</li>
+          <li><strong>Data type-specific static data</strong> <span class="citation">Slide 57</span>: Used only within a single data type; format varies by vendor feed.</li>
+        </ul>
+      </div>
+
+      <div class="ref-card">
+        <h3>JSON Syntax &amp; 6 Data Types</h3>
+        <ul>
+          <li>Plain text, self-describing, hierarchical, <strong>completely language-independent</strong> subset of JS; lighter/faster than XML (<strong>less syntax, no semantics</strong>) <span class="citation">Slides 58–59</span>.</li>
+          <li><strong>Object <code>{ }</code>:</strong> <em>Unordered</em> <code>"name": value</code> pairs. <strong>Array <code>[ ]</code>:</strong> <em>Ordered</em> values.</li>
+          <li><strong>Strings:</strong> 0+ Unicode chars, <code>"double quotes"</code> only, <code>\</code> escapes.</li>
+          <li><strong>Numbers:</strong> Integer, Real, Scientific — <strong>no Octal, no Hex, no <code>NaN</code>/<code>Infinity</code> (use <code>null</code>)</strong> <span class="citation">Slide 64</span>.</li>
+          <li><strong>Booleans &amp; Null:</strong> lowercase <code>true</code>, <code>false</code>, <code>null</code>.</li>
+          <li><strong>EODHD API</strong> <span class="citation">Slides 71–74</span>: HTTP header <code>content-type: application/json</code>; free tier = 1 yr daily EOD, <strong>no intraday</strong>. Intraday timestamps are GMT (<code>gmtoffset: 0</code>, so <code>13:30:00</code> GMT = <code>09:30:00</code> NY open).</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>5. HW1 C++ Complete Pattern Sheet (<code>Util.cpp</code>, <code>Stock.h</code>, <code>MarketData.cpp</code>, <code>Makefile</code>)</h2>
+    <pre><code>// A. CSV Config Parser -> std::map<string, string> (Util.cpp)
+ifstream fin(config_file, ios::in);
+string line, name, value;
+while (getline(fin, line)) {
+    stringstream sin(line);
+    getline(sin, name, ',');
+    getline(sin, value);
+    config_map.insert(pair&lt;string, string&gt;(name, value));
+}
+// Reading a const map in main(): use configMap.at("symbol") or configMap.find(key) != configMap.end()
+// TRAP: configMap["symbol"] FAILS to compile on a const std::map because operator[] can insert!
+
+// B. friend operator<< in Stock.h (non-member needs friend to access private fields; returns ostream& for chaining)
+friend ostream&amp; operator &lt;&lt; (ostream&amp; out, const IntradayTrade&amp; t) {
+    out &lt;&lt; " Datetime: " &lt;&lt; t.datetime &lt;&lt; " Open: " &lt;&lt; t.open &lt;&lt; endl;
+    return out;
+}
+
+// C. libcurl + WriteCallback + JsonCpp + NY Timezone (MarketData.cpp)
+size_t WriteCallback(void* contents, size_t size, size_t nmemb, void* userp) {
+    ((string*)userp)-&gt;append((char*)contents, size * nmemb);
+    return size * nmemb; // MUST return bytes handled
+}
+// curl options: CURLOPT_URL (c_str()), CURLOPT_USERAGENT, CURLOPT_SSL_VERIFYPEER (0),
+//               CURLOPT_SSL_VERIFYHOST (0), CURLOPT_WRITEFUNCTION (WriteCallback), CURLOPT_WRITEDATA (&read_buffer)
+// JsonCpp: Json::Reader reader; Json::Value root;
+//          reader.parse(buf.c_str(), buf.c_str() + buf.size(), root);
+//          (*itr)["date"].asString(), .asFloat(), .asInt64(), .asInt()
+// NY Time: setenv("TZ", "America/New_York", 1); tzset();
+//          time_t t = timestamp; struct tm* ny_tm = localtime(&amp;t);
+//          strftime(datetime, sizeof(datetime), "%Y-%m-%d %H:%M:%S", ny_tm);
+// Makefile: g++ $(CXXFLAGS) $(OBJECTS) $(LIBS) -o $@   (LIBS = -lcurl -lsqlite3 -ljsoncpp AFTER objects!)</code></pre>
+  </section>
+</body>
+</html>

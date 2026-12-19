@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lecture 3 / Lab 1 &amp; Quiz 1 Mock Quiz — FRE 7831</title>
+  <link rel="stylesheet" href="../assets/tufte-course.css">
+</head>
+<body>
+  <nav class="course-nav">
+    <span class="brand">FRE 7831 Final Exam Drills</span>
+    <div class="nav-links">
+      <a href="0001-market-data-and-json.html">Part 1</a>
+      <a href="0002-relational-db-sqlite-drill.html">Part 2 Drill</a>
+      <a href="0003-lab1-quiz1-drill.html"><strong>Part 3 / Lab 1 Mock Quiz</strong></a>
+      <a href="../All%20lectures/Part%203-Curl-Json-Sqlite-Lab%20(1).pdf">Part 3 Slides (PDF)</a>
+      <a href="../All%20quizzes/Sample_Quiz1_Question_AnswerKey.pdf">Sample Quiz 1A</a>
+      <a href="../All%20quizzes/Sample_Quiz1_Question_Additional_AnswerKey.pdf">Sample Quiz 1B</a>
+    </div>
+  </nav>
+
+  <header>
+    <p class="subtitle" style="margin-bottom:0.2rem;">Part 3 Active Recall &amp; Mock Quiz — No Summary, Pure Exam Practice</p>
+    <h1 style="margin-top:0;">Lab 1 (Curl–JSON–SQLite) &amp; Mock Quiz 1</h1>
+    <p style="color:var(--ink-muted);font-family:var(--font-sans);font-size:0.88rem;margin-top:0.35rem;">
+      Grounded strictly in <strong>Part 3 Slides (1–40)</strong>, <strong>Lab 1 C++ codebase</strong>, and <strong>Sample Quiz 1A &amp; 1B</strong>. Work closed-book, then hit <em>Drill Missed</em> on the T/F gauntlet until you hit 16/16.
+    </p>
+  </header>
+
+  <main>
+    <!-- ========================================================= -->
+    <!-- SECTION 1: 16 TRUE / FALSE TRAPS                          -->
+    <!-- ========================================================= -->
+    <section id="tf-section">
+      <h2>1. True / False Trap Gauntlet (16 Questions)</h2>
+      <p style="font-family:var(--font-sans);font-size:0.86rem;color:var(--ink-muted);">
+        Watch for subtle inversions in table keys, foreign-key parents, C++ access modifiers, URL parameters, and SQLite formatting. If <em>any</em> clause is false, the whole statement is <strong>False</strong>.
+      </p>
+
+      <div class="widget-box" data-tf-gauntlet data-title="Part 3 / Lab 1 True / False Gauntlet">
+        <div class="tf-item" data-answer="false"
+             data-explain="IntradayTrades has a composite FOREIGN KEY(Symbol, Date) referencing DailyTrades(Symbol, Date) — NOT Stocks(Symbol) directly."
+             data-cite="Part 3, Slides 27 &amp; 37">
+          <div class="tf-statement">In <code>MarketData.db</code>, the <code>IntradayTrades</code> table has a foreign key <code>(Symbol)</code> that directly references <code>Stocks(Symbol)</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 26 defines DailyTrades with PRIMARY KEY(Symbol, Date) and Slide 27 defines IntradayTrades with PRIMARY KEY(Symbol, Date, Timestamp)."
+             data-cite="Part 3, Slides 26–27">
+          <div class="tf-statement">In <code>MarketData.db</code>, <code>DailyTrades</code> uses a 2-column composite primary key <code>(Symbol, Date)</code>, while <code>IntradayTrades</code> uses a 3-column composite primary key <code>(Symbol, Date, Timestamp)</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="DailyTrades includes Adjusted_close (REAL NOT NULL), whereas IntradayTrades has only Symbol, Date, Timestamp, Open, High, Low, Close, and Volume — no Adjusted_close."
+             data-cite="Part 3, Slides 26–27; Quiz 1 E-R">
+          <div class="tf-statement">Both <code>DailyTrades</code> and <code>IntradayTrades</code> store an <code>Adjusted_close</code> column in their table schema and corresponding C++ trade classes.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 12 creates Stocks with FOREIGN KEY(&quot;MarketID&quot;) REFERENCES &quot;Markets&quot;(&quot;MarketID&quot;) ON DELETE CASCADE ON UPDATE CASCADE and the same cascade rules for IssuerID → Issuers."
+             data-cite="Part 3, Slide 12">
+          <div class="tf-statement">In the <code>Stocks</code> table, both <code>MarketID</code> and <code>IssuerID</code> are defined with <code>ON DELETE CASCADE ON UPDATE CASCADE</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="One issuer can have multiple stocks (1:M from Issuers to Stocks) — e.g., Alphabet (02079K) has both GOOG and GOOGL, and News Corp (652487) has NWS and NWS.A."
+             data-cite="Part 3, Slides 17 &amp; 23">
+          <div class="tf-statement">Because <code>IssuerID</code> is a foreign key in <code>Stocks</code>, each company in <code>Issuers</code> can have at most one row in <code>Stocks</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="In Markets (Slide 8), all 5 columns are NOT NULL, whereas in Issuers (Slides 9–10), only IssuerID is NOT NULL — columns like State and ZipCode contain NULL for international issuers (e.g., Baidu, HKEX)."
+             data-cite="Part 3, Slides 8–10">
+          <div class="tf-statement">In <code>MarketData.db</code>, all five columns of <code>Markets</code> are marked <code>NOT NULL</code>, whereas in <code>Issuers</code> non-key address fields like <code>State</code> and <code>ZipCode</code> allow <code>NULL</code> values.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Exact inversion! EODHD daily requests use human-readable YYYY-MM-DD dates (&amp;period=d), while intraday requests require Linux Epoch seconds via DateToSeconds() (&amp;interval=5m)."
+             data-cite="Part 3, Slide 35; MarketDataLab.cpp">
+          <div class="tf-statement">When building EODHD REST URLs in Lab 1, the daily endpoint requires Linux Epoch seconds for <code>from</code> and <code>to</code>, whereas the 5-minute intraday endpoint accepts <code>YYYY-MM-DD</code> strings.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 28 declares date, open, high, low, close, and volume as protected in base class Trade so derived classes DailyTrade and IntradayTrade can access them directly (including inside friend operator&lt;&lt;)."
+             data-cite="Part 3, Slides 28–30; Stock.h">
+          <div class="tf-statement">In <code>Stock.h</code>, base class <code>Trade</code> declares its OHLCV and <code>date</code> data members as <code>protected</code> so derived classes <code>DailyTrade</code> and <code>IntradayTrade</code> can access them directly.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="GetDailyTrades() returns const vector&lt;DailyTrade&gt;&amp;. Iterating over a const vector requires vector&lt;DailyTrade&gt;::const_iterator (or auto), not a mutable iterator."
+             data-cite="Part 3, Slides 32 &amp; 36">
+          <div class="tf-statement">Because <code>Stock::GetDailyTrades()</code> returns <code>const vector&lt;DailyTrade&gt;&amp;</code>, you can traverse it using a standard non-const <code>vector&lt;DailyTrade&gt;::iterator</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 33 uses 'class Stock; // forward declaration' in MarketData.h because the function prototypes only take Stock&amp; (a reference) and do not need the full class definition."
+             data-cite="Part 3, Slide 33">
+          <div class="tf-statement"><code>MarketData.h</code> uses a forward declaration (<code>class Stock;</code>) instead of <code>#include "Stock.h"</code> because its function declarations only pass <code>Stock</code> by reference.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="PopulateIntradayTrades sets TZ to America/New_York and calls tzset() before localtime(&amp;timestamp), then formats date (%Y-%m-%d) and time (%H:%M:%S) with strftime()."
+             data-cite="Lab 1 MarketData.cpp, Lines 73–92">
+          <div class="tf-statement"><code>PopulateIntradayTrades()</code> converts EODHD Unix epoch timestamps using <code>gmtime()</code> so all intraday timestamps in <code>MarketData.db</code> are stored in UTC.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="In SQLite, round(258.10, 2) returns the numeric value 258.1 (dropping trailing zeros), while printf(&quot;%.3f&quot;, 0.83) formats a fixed 3-decimal-place string '0.830' (as seen in Sample Quiz 1B)."
+             data-cite="Sample Quiz 1A &amp; 1B">
+          <div class="tf-statement">In SQLite queries, <code>printf("%.3f", x)</code> preserves trailing zeros (e.g., <code>0.830</code>), whereas <code>round(x, 2)</code> returns a floating-point number that may omit trailing zeros (e.g., <code>258.1</code>).</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="In SQLite, unquoted P-ERatio or 52-WeekChange is parsed as subtraction (P minus ERatio, 52 minus WeekChange). Identifiers containing hyphens or starting with digits must be double-quoted: &quot;P-ERatio&quot;, &quot;52-WeekChange&quot;."
+             data-cite="Part 3, Slide 12">
+          <div class="tf-statement">When querying the <code>Stocks</code> table in SQLite, writing <code>SELECT P-ERatio, 52-WeekChange FROM Stocks;</code> without quotes is valid syntax.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Database.cpp calls sqlite3_get_table() to populate char** results and must call sqlite3_free_table(results) afterward to release the heap memory allocated by SQLite."
+             data-cite="Lab 1 Database.cpp, Lines 43 &amp; 67">
+          <div class="tf-statement">In <code>Database.cpp</code>, <code>ShowTable()</code> retrieves query rows with <code>sqlite3_get_table()</code> and must release the result array with <code>sqlite3_free_table(results)</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="In g++ linking (Lab 1 Makefile), library flags (-lcurl -lsqlite3 -ljsoncpp) must come AFTER the object files ($(OBJECTS)) so the linker resolves undefined symbols properly."
+             data-cite="Lab 1 Makefile, Lines 3–13">
+          <div class="tf-statement">In the Lab 1 <code>Makefile</code>, placing <code>-lcurl -lsqlite3 -ljsoncpp</code> before <code>$(OBJECTS)</code> is required for <code>g++</code> to resolve external library symbols.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="In Case B of MarketDataLab.cpp, each symbol's populated Stock object is stored in map&lt;string, Stock&gt; stockMap via stockMap[*itr] = aStock, which invokes Stock's copy/assignment semantics."
+             data-cite="Part 3, Slides 31 &amp; 34; MarketDataLab.cpp">
+          <div class="tf-statement">In <code>MarketDataLab.cpp</code>, retrieved daily and intraday trades are held in memory inside a <code>map&lt;string, Stock&gt; stockMap</code> keyed by ticker symbol before being inserted into SQLite in Case C.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SECTION 2: SHORT-ANSWER RECALL                            -->
+    <!-- ========================================================= -->
+    <section id="short-answer-section">
+      <h2>2. Short-Answer Recall (Closed-Book)</h2>
+      <p style="font-family:var(--font-sans);font-size:0.86rem;color:var(--ink-muted);">
+        Write concise exam-style bullets from memory before revealing the rubric.
+      </p>
+
+      <!-- SA 1 -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Short Answer 1 — MarketData.db 5-Table E-R Chain &amp; Cascades</span>
+          <span class="score-pill">Slides 8–12, 26–27, 37</span>
+        </div>
+        <p style="margin:0 0 0.5rem;">List all <strong>5 tables</strong> in <code>MarketData.db</code> with their <strong>Primary Keys</strong> and <strong>Foreign Key parent references</strong>. Then explain in one sentence what <code>ON DELETE CASCADE ON UPDATE CASCADE</code> does.</p>
+        <textarea class="recall-textarea" placeholder="1. Markets: PK(...), FK: ...&#10;2. Issuers: ...&#10;3. Stocks: ...&#10;4. DailyTrades: ...&#10;5. IntradayTrades: ...&#10;Cascade: ..."></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Solution</button>
+        <div class="solution-reveal">
+          <ul class="rubric-list">
+            <li><strong>1. <code>Markets</code>:</strong> PK <code>(MarketID)</code> — no FKs.</li>
+            <li><strong>2. <code>Issuers</code>:</strong> PK <code>(IssuerID)</code> — no FKs.</li>
+            <li><strong>3. <code>Stocks</code>:</strong> PK <code>(Symbol)</code>; FK <code>MarketID → Markets(MarketID)</code>, FK <code>IssuerID → Issuers(IssuerID)</code>.</li>
+            <li><strong>4. <code>DailyTrades</code>:</strong> Composite PK <code>(Symbol, Date)</code>; FK <code>Symbol → Stocks(Symbol)</code>.</li>
+            <li><strong>5. <code>IntradayTrades</code>:</strong> Composite PK <code>(Symbol, Date, Timestamp)</code>; Composite FK <code>(Symbol, Date) → DailyTrades(Symbol, Date)</code>.</li>
+            <li><strong>Cascade effect:</strong> Deleting or updating a referenced key in a parent table automatically deletes or updates all matching child rows in dependent tables (preserving referential integrity).</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- SA 2 -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Short Answer 2 — Daily vs. Intraday EODHD Pipeline</span>
+          <span class="score-pill">Slide 35; MarketData.cpp</span>
+        </div>
+        <p style="margin:0 0 0.5rem;">State <strong>3 concrete differences</strong> between how Lab 1 requests/parses <strong>Daily</strong> data vs. <strong>Intraday</strong> data from EODHD.</p>
+        <textarea class="recall-textarea" placeholder="1. Date/time query params: ...&#10;2. Frequency parameter: ...&#10;3. JSON timestamp parsing &amp; timezone: ..."></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Solution</button>
+        <div class="solution-reveal">
+          <ul class="rubric-list">
+            <li><strong>1. Date range format in URL:</strong> Daily uses string dates (<code>from=YYYY-MM-DD&amp;to=YYYY-MM-DD</code>); Intraday converts them to Linux Epoch seconds using <code>DateStringToDateStruct()</code> + <code>DateToSeconds()</code>.</li>
+            <li><strong>2. Granularity query param:</strong> Daily uses <code>&amp;period=d</code>; Intraday uses <code>&amp;interval=5m</code>.</li>
+            <li><strong>3. JSON parsing &amp; timezone:</strong> Daily reads <code>"date"</code> as a string plus <code>"adjusted_close"</code>; Intraday sets <code>TZ=America/New_York</code> + <code>tzset()</code>, converts Unix epoch <code>"timestamp"</code> via <code>localtime()</code> + <code>strftime()</code> into <code>date</code> (<code>%Y-%m-%d</code>) and <code>timestamp</code> (<code>%H:%M:%S</code>), and has no <code>adjusted_close</code>.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- SA 3 -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Short Answer 3 — C++ OOP &amp; Header Design in Lab 1</span>
+          <span class="score-pill">Slides 28–33</span>
+        </div>
+        <p style="margin:0 0 0.5rem;">Answer briefly: (a) Why does <code>Trade</code> mark its fields <code>protected</code> instead of <code>private</code>? (b) Why does <code>MarketData.h</code> write <code>class Stock;</code> instead of including <code>Stock.h</code>? (c) Why does <code>GetDailyTrades()</code> return <code>const vector&lt;DailyTrade&gt;&amp;</code>?</p>
+        <textarea class="recall-textarea" placeholder="(a) ...&#10;(b) ...&#10;(c) ..."></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Solution</button>
+        <div class="solution-reveal">
+          <ul class="rubric-list">
+            <li><strong>(a) <code>protected</code>:</strong> Allows derived classes (<code>DailyTrade</code>, <code>IntradayTrade</code>) and their <code>friend operator&lt;&lt;</code> to access inherited members (<code>date</code>, <code>open</code>, <code>close</code>, etc.) directly while keeping them hidden from outside callers.</li>
+            <li><strong>(b) Forward declaration <code>class Stock;</code>:</strong> Reduces compile-time header dependencies/circular includes because the header only declares functions taking <code>Stock&amp;</code> (reference), which doesn't require knowing <code>Stock</code>'s memory layout.</li>
+            <li><strong>(c) <code>const vector&lt;DailyTrade&gt;&amp;</code>:</strong> Returns by reference to avoid copying the entire vector, while <code>const</code> prevents callers from mutating <code>Stock</code>'s internal trade vector.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SECTION 3: MOCK QUIZ 1 — SQL & C++ CODE WRITING           -->
+    <!-- ========================================================= -->
+    <section id="code-section">
+      <h2>3. Mock Quiz 1 — Handwritten SQL &amp; C++</h2>
+      <p style="font-family:var(--font-sans);font-size:0.86rem;color:var(--ink-muted);">
+        Just like the real Quiz 1, the <code>MarketData.db</code> schema is provided below. Write <strong>ONE SQL statement</strong> for each SQL question on paper or in the box before checking the key.
+      </p>
+
+      <div class="callout">
+        <div class="callout-title">MarketData.db E-R Diagram (Part 3, Slide 37 — Given on Quiz 1)</div>
+        <figure style="margin:0.65rem 0 0;text-align:center;">
+          <img src="../assets/marketdata-er-diagram.png"
+               alt="MarketData.db E-R Diagram showing IntradayTrades, DailyTrades, Stocks, Issuers, and Markets tables and their foreign-key relationships"
+               style="max-width:100%;height:auto;border:1px solid var(--border);border-radius:4px;background:#fff;padding:0.4rem;">
+          <figcaption style="margin-top:0.4rem;font-family:var(--font-sans);font-size:0.8rem;color:var(--ink-muted);">
+            Source: <em>Part 3 — Curl-Json-Sqlite Lab</em>, Slide 37 (DBeaver E-R Diagram of <code>MarketData.db</code>).
+          </figcaption>
+        </figure>
+      </div>
+
+      <!-- Mock Quiz 1A -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Mock Quiz 1A — NYSE Intraday Price Filter (Official Sample 1)</span>
+          <span class="score-pill">Quiz 1 Sample 1</span>
+        </div>
+        <p style="margin:0 0 0.5rem;">Write <strong>ONE SQL statement</strong> to find the symbol(s) listed on the <code>New York Stock Exchange</code> (<code>MarketName</code>) having intraday trade data on <code>2026-11-02</code> with intraday open prices between <code>$258.09</code> and <code>$258.59</code> (inclusive). Show <code>Symbol</code>, <code>Date</code>, <code>Timestamp</code>, <code>Open</code>, <code>Close</code>, <code>High</code>, <code>Low</code> (all 4 prices rounded to 2 decimals with <code>round()</code>), and <code>Volume</code>.</p>
+        <textarea class="recall-textarea" style="min-height:135px;" placeholder="SELECT ..."></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Solution</button>
+        <div class="solution-reveal">
+          <pre><code>SELECT IntradayTrades.Symbol, Date, Timestamp,
+       round(Open, 2) AS Open, round(Close, 2) AS Close,
+       round(High, 2) AS High, round(Low, 2) AS Low, Volume
+FROM IntradayTrades
+JOIN Stocks ON IntradayTrades.Symbol = Stocks.Symbol
+JOIN Markets ON Stocks.MarketID = Markets.MarketID
+WHERE MarketName = 'New York Stock Exchange'
+  AND Date = '2026-11-02'
+  AND Open &gt;= 258.09 AND Open &lt;= 258.59;</code></pre>
+          <p style="font-size:0.84rem;margin:0.4rem 0 0;"><strong>Rubric check:</strong> (1) Qualified <code>IntradayTrades.Symbol</code> (ambiguous with <code>Stocks.Symbol</code>); (2) Joined <code>IntradayTrades → Stocks → Markets</code>; (3) Filtered <code>MarketName = 'New York Stock Exchange'</code>, <code>Date = '2026-11-02'</code>, and <code>Open BETWEEN 258.09 AND 258.59</code> (or <code>&gt;=</code> / <code>&lt;=</code>); (4) Rounded OHLC to 2 decimals with aliases.</p>
+        </div>
+      </div>
+
+      <!-- Mock Quiz 1B -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Mock Quiz 1B — NASDAQ Max Intraday Return &amp; Avg Volume (Official Sample 2)</span>
+          <span class="score-pill">Quiz 1 Sample 2</span>
+        </div>
+        <p style="margin:0 0 0.5rem;">Write <strong>ONE SQL statement</strong> to calculate the <strong>MAX intraday return</strong> and <strong>AVG intraday volume</strong> per stock per day for stocks listed on the <code>NASDAQ Stock Exchange</code> from <code>2026-11-02</code> to <code>2026-11-05</code>, ordered by stock symbol.<br>
+        <code>Intraday return = (Close - Open) / Open * 100</code><br>
+        Format <code>MaxIntrdRtn</code> to exactly <strong>3 decimal places</strong> and <code>AvgVol</code> as an <strong>integer</strong> using SQLite <code>printf()</code>.</p>
+        <textarea class="recall-textarea" style="min-height:145px;" placeholder="SELECT ..."></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Solution</button>
+        <div class="solution-reveal">
+          <pre><code>SELECT IntradayTrades.Symbol, IntradayTrades.Date,
+       printf("%.3f", max((Close - Open) / Open) * 100) AS MaxIntrdRtn,
+       printf("%d", avg(Volume)) AS AvgVol
+FROM IntradayTrades
+JOIN Stocks ON IntradayTrades.Symbol = Stocks.Symbol
+JOIN Markets ON Stocks.MarketID = Markets.MarketID
+WHERE MarketName = 'NASDAQ Stock Exchange'
+  AND Date &gt;= '2026-11-02' AND Date &lt;= '2026-11-05'
+GROUP BY Stocks.Symbol, Date
+ORDER BY Stocks.Symbol;</code></pre>
+          <p style="font-size:0.84rem;margin:0.4rem 0 0;"><strong>Rubric check:</strong> (1) <code>printf("%.3f", max((Close - Open) / Open) * 100) AS MaxIntrdRtn</code> (or <code>max((Close - Open) / Open * 100)</code>); (2) <code>printf("%d", avg(Volume)) AS AvgVol</code>; (3) <code>GROUP BY</code> <strong>both</strong> <code>Symbol</code> and <code>Date</code> (forgetting <code>Date</code> collapses all 4 days into one row!); (4) <code>ORDER BY</code> symbol.</p>
+        </div>
+      </div>
+
+      <!-- Mock Quiz 1C (Novel 4-Table Twist) -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Mock Quiz 1C — Fresh Exam Twist: 4-Table US High-Beta Daily Summary</span>
+          <span class="score-pill">Novel Drill</span>
+        </div>
+        <p style="margin:0 0 0.5rem;">Write <strong>ONE SQL statement</strong> returning <code>CompanyName</code>, <code>Stocks.Symbol</code>, <code>MarketName</code>, average daily closing price formatted to 2 decimal places (<code>AvgClose</code>), and total daily volume (<code>TotalVol</code>) for all stocks whose <strong>issuer</strong> is located in <code>'United States'</code> and whose <code>Beta &gt; 1.0</code>. Group by stock symbol and order by <code>AvgClose</code> from highest to lowest.</p>
+        <textarea class="recall-textarea" style="min-height:150px;" placeholder="SELECT ..."></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Solution</button>
+        <div class="solution-reveal">
+          <pre><code>SELECT Issuers.CompanyName, Stocks.Symbol, Markets.MarketName,
+       printf("%.2f", avg(DailyTrades.Close)) AS AvgClose,
+       sum(DailyTrades.Volume) AS TotalVol
+FROM Issuers
+JOIN Stocks ON Issuers.IssuerID = Stocks.IssuerID
+JOIN Markets ON Stocks.MarketID = Markets.MarketID
+JOIN DailyTrades ON Stocks.Symbol = DailyTrades.Symbol
+WHERE Issuers.Country = 'United States'
+  AND Stocks.Beta &gt; 1.0
+GROUP BY Stocks.Symbol
+ORDER BY avg(DailyTrades.Close) DESC;</code></pre>
+          <p style="font-size:0.84rem;margin:0.4rem 0 0;"><strong>Watch the two hidden traps!</strong> (1) Both <code>Issuers</code> and <code>Markets</code> have a <code>Country</code> column — you <strong>must</strong> qualify <code>Issuers.Country = 'United States'</code>! (2) <code>printf("%.2f", ...)</code> returns a <strong>TEXT</strong> string, so sorting by <code>ORDER BY AvgClose DESC</code> would sort lexicographically (<code>"90.00" &gt; "250.00"</code>!) — sorting by numeric <code>avg(DailyTrades.Close) DESC</code> avoids that bug.</p>
+        </div>
+      </div>
+
+      <!-- Mock Quiz 1D (C++ Lab 1 Case C) -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Mock Quiz 1D — C++ Case C: Insert IntradayTrades from stockMap</span>
+          <span class="score-pill">Slide 36 / Lab 1</span>
+        </div>
+        <p style="margin:0 0 0.5rem;">Given <code>map&lt;string, Stock&gt; stockMap</code> and open <code>sqlite3* db</code>, write the nested C++ iterator loops that insert every <code>IntradayTrade</code> for every stock in <code>stockMap</code> into <code>IntradayTrades(Symbol, Date, Timestamp, Open, High, Low, Close, Volume)</code> using <code>char sql_Insert[512]</code>, <code>memset</code>, <code>snprintf</code> (or <code>sprintf</code>), and <code>ExecuteSQL(db, sql_Insert)</code>.</p>
+        <textarea class="recall-textarea" style="min-height:175px;" placeholder="char sql_Insert[512];&#10;for (map&lt;string, Stock&gt;::iterator stock_itr = stockMap.begin(); ...) { ... }"></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Solution</button>
+        <div class="solution-reveal">
+          <pre><code>char sql_Insert[512];
+for (auto stock_itr = stockMap.begin(); stock_itr != stockMap.end(); stock_itr++) {
+    string symbol = stock_itr-&gt;first;
+    const vector&lt;IntradayTrade&gt;&amp; intra_trades = stock_itr-&gt;second.GetIntradayTrades();
+    for (vector&lt;IntradayTrade&gt;::const_iterator itr = intra_trades.begin();
+         itr != intra_trades.end(); itr++) {
+        memset(sql_Insert, '\0', sizeof(sql_Insert));
+        snprintf(sql_Insert, sizeof(sql_Insert),
+            "INSERT INTO IntradayTrades(Symbol, Date, Timestamp, Open, High, Low, Close, Volume) "
+            "VALUES(\"%s\", \"%s\", \"%s\", %.4f, %.4f, %.4f, %.4f, %d);",
+            symbol.c_str(), itr-&gt;GetDate().c_str(), itr-&gt;GetTimestamp().c_str(),
+            itr-&gt;GetOpen(), itr-&gt;GetHigh(), itr-&gt;GetLow(),
+            itr-&gt;GetClose(), itr-&gt;GetVolume());
+        ExecuteSQL(db, sql_Insert);
+    }
+}</code></pre>
+          <p style="font-size:0.84rem;margin:0.4rem 0 0;"><strong>Check:</strong> Used <code>stock_itr-&gt;first</code> / <code>stock_itr-&gt;second</code>, <code>const_iterator</code> for the <code>const vector&lt;IntradayTrade&gt;&amp;</code>, <code>.c_str()</code> on all three strings (<code>symbol</code>, <code>GetDate()</code>, <code>GetTimestamp()</code>), and 8 matching format specifiers (3 <code>%s</code>, 4 <code>%.4f</code>, 1 <code>%d</code> — no <code>Adjusted_close</code>!).</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SECTION 4: BUG HUNTER (FALSE POSITIVES PENALIZED)         -->
+    <!-- ========================================================= -->
+    <section id="bug-hunter-section">
+      <h2>4. Bug Hunter — Spot Only the Real Bugs</h2>
+      <p style="font-family:var(--font-sans);font-size:0.86rem;color:var(--ink-muted);">
+        Final Exam grading rule: <strong>click only the lines with real bugs</strong>. Flagging valid code costs <strong>-1</strong>! (Hint: one of these bugs is actually sitting inside the real Lab 1 starter code!)
+      </p>
+
+      <div class="widget-box" data-bug-hunter>
+        <div class="widget-header">
+          <span class="widget-title">Lab 1 C++ &amp; SQLite Snippet (5 Real Bugs)</span>
+          <div style="display:flex;gap:0.5rem;">
+            <button type="button" class="btn btn-primary" data-grade-bugs>Grade My Flags</button>
+            <button type="button" class="btn" data-reset-bugs>Reset</button>
+          </div>
+        </div>
+
+        <div class="bug-code-list">
+          <div class="bug-line" data-bug="false" data-fix="Valid public inheritance from base class Trade.">class DailyTrade : public Trade {</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid private member declaration.">private: float adjusted_close;</div>
+          <div class="bug-line" data-bug="true" data-fix="Real Lab 1 / Slide 29 bug! Returns inherited 'close' instead of 'adjusted_close'.">public: float GetAdjustedClose() const { return close; } };</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid SQLite CREATE TABLE header for IntradayTrades.">string sql = string("CREATE TABLE IF NOT EXISTS IntradayTrades (Symbol CHAR(20), Date CHAR(20), Timestamp CHAR(20), Close REAL, ")</div>
+          <div class="bug-line" data-bug="true" data-fix="IntradayTrades has a 3-column PK (Symbol, Date, Timestamp) and its FK must reference DailyTrades(Symbol, Date) — DailyTrades has a composite PK, not a single-column PK on Symbol.">    + "PRIMARY KEY(Symbol, Date), FOREIGN KEY(Symbol) REFERENCES DailyTrades(Symbol));";</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid ExecuteSQL call passing const char*.">ExecuteSQL(db, sql.c_str());</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid const reference binding to GetDailyTrades().">const vector&lt;DailyTrade&gt;&amp; dTrades = stock_itr-&gt;second.GetDailyTrades();</div>
+          <div class="bug-line" data-bug="true" data-fix="Cannot bind non-const vector&lt;DailyTrade&gt;::iterator to a const vector — must use vector&lt;DailyTrade&gt;::const_iterator (or auto).">for (vector&lt;DailyTrade&gt;::iterator itr = dTrades.begin(); itr != dTrades.end(); itr++) {</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid buffer zeroing with memset.">    char buf[512]; memset(buf, '\0', sizeof(buf));</div>
+          <div class="bug-line" data-bug="true" data-fix="Passing std::string (itr-&gt;GetDate()) directly to %s in snprintf is undefined behavior — must call itr-&gt;GetDate().c_str().">    snprintf(buf, sizeof(buf), "INSERT INTO DailyTrades(Symbol, Date, Close) VALUES(\"%s\", \"%s\", %.4f);", symbol.c_str(), itr-&gt;GetDate(), itr-&gt;GetClose());</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid ExecuteSQL call inside the loop.">    ExecuteSQL(db, buf); }</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid sqlite3_get_table call.">char** results = nullptr; int rows = 0, cols = 0; sqlite3_get_table(db, "SELECT Symbol FROM Stocks;", &amp;results, &amp;rows, &amp;cols, nullptr);</div>
+          <div class="bug-line" data-bug="true" data-fix="Memory leak / wrong free function! Tables allocated by sqlite3_get_table() must be freed with sqlite3_free_table(results), NOT free(results).">free(results);</div>
+        </div>
+
+        <div class="tf-feedback" data-bug-result></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="lesson-footer" style="margin-top:2.5rem;padding-top:1rem;border-top:1px solid var(--border);font-family:var(--font-sans);font-size:0.85rem;color:var(--ink-muted);">
+    Finished this mock quiz? Tell me which T/F traps, SQL queries, or Bug Hunter lines tripped you up — or let me know if you want me to review your Lab 1 code before moving on to <strong>Part 4 (Big Data &amp; Hadoop)</strong>.
+  </footer>
+
+  <script src="../assets/exam-widgets.js"></script>
+</body>
+</html>

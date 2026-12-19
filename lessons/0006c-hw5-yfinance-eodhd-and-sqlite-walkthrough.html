@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lesson 6C &mdash; Complete Line-by-Line Walkthrough of Homework 5 (yfinance, EODHD, sqlite3 &amp; Sample Final Q10)</title>
+  <link rel="stylesheet" href="../assets/tufte-course.css">
+</head>
+<body>
+  <nav class="course-nav">
+    <span class="brand">NYU FRE 7831 &middot; Lesson 6C (Homework 5 &amp; sqlite3 Complete Code Walkthrough)</span>
+    <div class="nav-links">
+      <a href="0004b-hw4-file-io-and-mapreduce.html">Part 4B</a>
+      <a href="0005-lab2-hive-sql-and-pyodbc.html">Part 5</a>
+      <a href="0006-python-big-o-and-containers.html">6A: Big-O &amp; Containers</a>
+      <a href="0006b-quiz2-stack-and-queue-walkthrough.html">6B: Quiz 2 Code Walkthrough</a>
+      <a href="0006c-hw5-yfinance-eodhd-and-sqlite-walkthrough.html"><strong>6C: HW5 Code Walkthrough</strong></a>
+      <a href="../reference/06-python-big-o-sqlite-pandas.html">Printable Cheat Sheet 06</a>
+    </div>
+  </nav>
+
+  <header style="margin-bottom: 2.5rem;">
+    <p class="eyebrow">Lecture Part 6 (Part C of 3) &middot; Complete Code Walkthrough of <code>hw5.py</code> + Python <code>sqlite3</code> + Sample Final Question 10</p>
+    <h1 style="font-size: 2.4rem;">Homework 5 From Top to Bottom: Demystifying Every Single Line of <code>yfinance</code>, EODHD, and <code>sqlite3</code></h1>
+    <p class="subtitle" style="font-size: 1.15rem; max-width: 100ch;">
+      Some lines in Lecture Part 6 &mdash; like <code>data.stack(level=1, future_stack=True).rename_axis(['Date', 'Ticker']).reset_index(level=1)</code> or <code>def insert_or_ignore(table, conn, keys, data_iter):</code> &mdash; look intimidating when nobody shows you what the data looks like before and after each step. Let's walk through your entire <code>hw5.py</code> script (and Sample Final Question 10) line by line so every single piece feels effortless.
+    </p>
+  </header>
+
+  <main class="lesson-prose">
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 1: THE BIG PICTURE OF HOMEWORK 5                              -->
+    <!-- ===================================================================== -->
+    <section id="chapter-1">
+      <h2>1. First, the Simple Big Picture: What Is Homework 5 Actually Doing?</h2>
+
+      <p>
+        Before looking at a single line of pandas code, let's get clear on what sits on your hard drive inside <code>hw05/</code> and what the goal is (<span class="citation">Part 6, Slide 67</span>):
+      </p>
+
+      <p>
+        You already have the SQLite database you built back in Lab 1: <strong><code>MarketData.db</code></strong>. Inside <code>MarketData.db</code> sits a table named <strong><code>DailyTrades</code></strong> with <strong>8 exact columns</strong>:
+      </p>
+
+<pre><code>DailyTrades (
+    Symbol          CHAR(20) NOT NULL,
+    Date            CHAR(20) NOT NULL,
+    Open            REAL     NOT NULL,
+    High            REAL     NOT NULL,
+    Low             REAL     NOT NULL,
+    Close           REAL     NOT NULL,
+    Adjusted_close  REAL     NOT NULL,
+    Volume          INT      NOT NULL,
+    PRIMARY KEY (Symbol, Date)
+)</code></pre>
+
+      <p>
+        Now you want to download daily November 2026 stock prices from <strong>two different data vendors</strong> and save all of them into that one <code>DailyTrades</code> table:
+      </p>
+
+      <p>
+        1. <strong>Vendor 1 &mdash; Yahoo Finance (<code>yfinance</code>)</strong> for <code>TSLA</code> and <code>GS</code>.<br>
+        2. <strong>Vendor 2 &mdash; EODHD (<code>from eodhd import APIClient</code>)</strong> for <code>IBM.US</code>, <code>MSFT.US</code>, and <code>GOOGL.US</code>.
+      </p>
+
+      <p>
+        Why isn't Homework 5 just three lines of code? Because <strong>the two vendors hand you data in completely different shapes!</strong> Yahoo Finance hands you a pandas table with a weird <em>two-row column header</em> and calls adjusted close <code>'Adj Close'</code> (with a space). EODHD hands you a <em>Python list of dictionaries</em> where the ticker symbol isn't even inside the dictionary!
+      </p>
+
+      <p>
+        So <code>hw5.py</code> has four clean, bite-sized functions:
+      </p>
+      <p>
+        &bull; <strong>Function 1 (<code>get_yahoo_data</code>):</strong> Downloads <code>TSLA</code> and <code>GS</code> from Yahoo Finance and reshapes the table to match our 8 columns.<br>
+        &bull; <strong>Function 2 (<code>get_daily_data</code>):</strong> Downloads <code>IBM.US</code>, <code>MSFT.US</code>, and <code>GOOGL.US</code> from EODHD and reshapes the dictionaries to match our 8 columns.<br>
+        &bull; <strong>Function 3 (<code>insert_or_ignore</code>):</strong> A 4-line helper that tells SQLite: <em>"If <code>('IBM', '2026-11-02')</code> is already in <code>DailyTrades</code>, skip it quietly instead of crashing!"</em><br>
+        &bull; <strong>Function 4 (<code>main</code>):</strong> Calls Functions 1 and 2, then writes both tables into <code>MarketData.db</code> using Function 3.
+      </p>
+
+      <p>
+        Let's read each of those four functions line by line!
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 2: LINE-BY-LINE THROUGH get_yahoo_data()                      -->
+    <!-- ===================================================================== -->
+    <section id="chapter-2">
+      <h2>2. Function 1 Line-by-Line: <code>get_yahoo_data</code> (And What <code>.stack(level=1)</code> Actually Does!)</h2>
+
+      <p>
+        Here is the complete <code>get_yahoo_data</code> function from <code>hw5.py</code> (modeled directly on <span class="citation">Part 6, Slides 41&ndash;42 &amp; 67</span>):
+      </p>
+
+<pre><code>def get_yahoo_data(symbols, begdate, enddate):
+    all_data = []
+    for ticker in symbols:
+        data = yf.download(ticker, start=begdate, end=enddate, interval="1d", auto_adjust=False)
+        data = data.stack(level=1, future_stack=True).rename_axis(['Date', 'Ticker']).reset_index(level=1)
+        all_data.append(data)
+
+    df = pd.concat(all_data).reset_index()
+    df = df.rename(columns={'Ticker': 'Symbol', 'Adj Close': 'Adjusted_close'})
+    df['Date'] = df['Date'].dt.strftime('%Y-%m-%d')
+    df = df[['Symbol', 'Date', 'Open', 'High', 'Low', 'Close', 'Adjusted_close', 'Volume']]
+    return df</code></pre>
+
+      <p>
+        Let's take every single line of that function and watch what happens to the table in memory!
+      </p>
+
+      <h3>Step 1: Why <code>auto_adjust=False</code> Is Mandatory in <code>yf.download(...)</code></h3>
+      <p>
+        By default in newer versions of <code>yfinance</code>, <code>auto_adjust</code> is set to <code>True</code>. When <code>auto_adjust=True</code>, Yahoo automatically adjusts <code>Open</code>, <code>High</code>, <code>Low</code>, and <code>Close</code> for stock splits/dividends and <strong>deletes the <code>'Adj Close'</code> column completely</strong>! Because our <code>DailyTrades</code> SQLite table requires <em>both</em> raw <code>Close</code> and <code>Adjusted_close</code>, <span class="citation">Slide 67</span> explicitly tells us to set <strong><code>auto_adjust=False</code></strong>.
+      </p>
+
+      <h3>Step 2: Unpacking That Scary <code>.stack(level=1)...</code> Line With Before-and-After Pictures!</h3>
+      <p>
+        When <code>yf.download("TSLA", ..., auto_adjust=False)</code> returns <code>data</code>, why can't we just save <code>data</code> straight into SQLite? Look at Stage 1 on the left side of Figure 1 below! Even when you ask for <strong>one single ticker</strong> (<code>"TSLA"</code>), Yahoo Finance returns a DataFrame with a <strong>two-story column header</strong> (called a <code>MultiIndex</code>):
+      </p>
+      <p>
+        &bull; <strong>Top header floor (<code>level 0</code>, named <code>Price</code>):</strong> <code>Open</code>, <code>High</code>, <code>Low</code>, <code>Close</code>, <code>Adj Close</code>, <code>Volume</code><br>
+        &bull; <strong>Bottom header floor (<code>level 1</code>, named <code>Ticker</code>):</strong> <code>TSLA</code>, <code>TSLA</code>, <code>TSLA</code>, <code>TSLA</code>, <code>TSLA</code>, <code>TSLA</code>
+      </p>
+
+      <p>
+        Now trace Stages 1 &rarr; 2 &rarr; 3 &rarr; 4 across Figure 1 &mdash; suddenly that chained line on <span class="citation">Slide 41&ndash;42</span> becomes 100% visual!
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1140 350" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Four stage visual transformation of yfinance MultiIndex DataFrame using stack, rename_axis, and reset_index">
+          <defs>
+            <marker id="yf-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#6fcf97"/>
+            </marker>
+          </defs>
+
+          <text x="20" y="26" font-family="Segoe UI, sans-serif" font-size="15.5" font-weight="700" fill="#5fb3e4">What Each Chained Method Call Actually Does to the Yahoo Finance Table</text>
+
+          <!-- Stage 1: Raw yf.download -->
+          <rect x="16" y="46" width="256" height="255" rx="6" fill="#181a20" stroke="#ef7d7d" stroke-width="1.6"/>
+          <text x="144" y="70" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#ef7d7d">1. Raw yf.download("TSLA")</text>
+          <text x="144" y="88" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#a8a59b">2-Level Column Header (MultiIndex!)</text>
+          <rect x="28" y="102" width="232" height="125" rx="4" fill="#222630" stroke="#6e3033"/>
+          <text x="36" y="122" font-family="Consolas, monospace" font-size="10" fill="#f0c36d">lvl 0 Price :   Open    Adj Close</text>
+          <text x="36" y="139" font-family="Consolas, monospace" font-size="10" fill="#ef7d7d">lvl 1 Ticker:   TSLA    TSLA</text>
+          <line x1="34" y1="147" x2="254" y2="147" stroke="#6e7588"/>
+          <text x="36" y="164" font-family="Consolas, monospace" font-size="10" fill="#5fb3e4">idx Date</text>
+          <text x="36" y="182" font-family="Consolas, monospace" font-size="10" fill="#eceae4">2026-11-02     249.5   248.9</text>
+          <text x="36" y="200" font-family="Consolas, monospace" font-size="10" fill="#eceae4">2026-11-03     251.0   252.4</text>
+          <text x="144" y="255" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#d8d5cc">Problem: 'TSLA' is trapped up in</text>
+          <text x="144" y="272" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#d8d5cc">header level 1 instead of a column!</text>
+
+          <line x1="272" y1="172" x2="294" y2="172" stroke="#6fcf97" stroke-width="1.8" marker-end="url(#yf-arr)"/>
+
+          <!-- Stage 2: .stack(level=1) -->
+          <rect x="298" y="46" width="262" height="255" rx="6" fill="#181a20" stroke="#f0c36d" stroke-width="1.6"/>
+          <text x="429" y="70" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#f0c36d">2. .stack(level=1, ...)</text>
+          <text x="429" y="88" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#a8a59b">Swings header lvl 1 down into row index!</text>
+          <rect x="310" y="102" width="238" height="125" rx="4" fill="#222630" stroke="#c99f49"/>
+          <text x="318" y="128" font-family="Consolas, monospace" font-size="10" fill="#6fcf97">                  Open   Adj Close</text>
+          <line x1="316" y1="138" x2="542" y2="138" stroke="#6e7588"/>
+          <text x="318" y="156" font-family="Consolas, monospace" font-size="9.8" fill="#5fb3e4">idx0 Date   idx1</text>
+          <text x="318" y="176" font-family="Consolas, monospace" font-size="9.8" fill="#eceae4">2026-11-02  TSLA  249.5  248.9</text>
+          <text x="318" y="196" font-family="Consolas, monospace" font-size="9.8" fill="#eceae4">2026-11-03  TSLA  251.0  252.4</text>
+          <text x="429" y="250" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#d8d5cc">Columns are now normal 1-row headers!</text>
+          <text x="429" y="268" text-anchor="middle" font-family="Consolas, monospace" font-size="10" fill="#f0c36d">.rename_axis(['Date', 'Ticker'])</text>
+          <text x="429" y="284" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10" fill="#a8a59b">labels those 2 row-index columns.</text>
+
+          <line x1="560" y1="172" x2="582" y2="172" stroke="#6fcf97" stroke-width="1.8" marker-end="url(#yf-arr)"/>
+
+          <!-- Stage 3: .reset_index(level=1) -->
+          <rect x="586" y="46" width="256" height="255" rx="6" fill="#181a20" stroke="#5fb3e4" stroke-width="1.6"/>
+          <text x="714" y="70" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#5fb3e4">3. .reset_index(level=1)</text>
+          <text x="714" y="88" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#a8a59b">Pops row-index lvl 1 into a column!</text>
+          <rect x="598" y="102" width="232" height="125" rx="4" fill="#222630" stroke="#4d99c7"/>
+          <text x="606" y="128" font-family="Consolas, monospace" font-size="9.8" fill="#6fcf97">            Ticker Open  Adj Close</text>
+          <line x1="604" y1="138" x2="824" y2="138" stroke="#6e7588"/>
+          <text x="606" y="156" font-family="Consolas, monospace" font-size="9.8" fill="#5fb3e4">idx Date</text>
+          <text x="606" y="176" font-family="Consolas, monospace" font-size="9.8" fill="#eceae4">2026-11-02  TSLA   249.5 248.9</text>
+          <text x="606" y="196" font-family="Consolas, monospace" font-size="9.8" fill="#eceae4">2026-11-03  TSLA   251.0 252.4</text>
+          <text x="714" y="255" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#d8d5cc">'Ticker' is now a regular column;</text>
+          <text x="714" y="272" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#d8d5cc">only 'Date' still sits in the index.</text>
+
+          <line x1="842" y1="172" x2="864" y2="172" stroke="#6fcf97" stroke-width="1.8" marker-end="url(#yf-arr)"/>
+
+          <!-- Stage 4: concat + reset_index + rename -->
+          <rect x="868" y="46" width="256" height="255" rx="6" fill="#15281e" stroke="#6fcf97" stroke-width="1.8"/>
+          <text x="996" y="70" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#6fcf97">4. concat + reset_index + rename</text>
+          <text x="996" y="88" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#a8a59b">Matches SQLite DailyTrades 100%!</text>
+          <rect x="880" y="102" width="232" height="125" rx="4" fill="#181a20" stroke="#4fa874"/>
+          <text x="888" y="128" font-family="Consolas, monospace" font-size="9.5" font-weight="700" fill="#6fcf97">Symbol Date       Open  Adjusted_close</text>
+          <line x1="886" y1="138" x2="1106" y2="138" stroke="#2d5c41"/>
+          <text x="888" y="160" font-family="Consolas, monospace" font-size="9.5" fill="#eceae4">TSLA   2026-11-02 249.5 248.9</text>
+          <text x="888" y="180" font-family="Consolas, monospace" font-size="9.5" fill="#eceae4">TSLA   2026-11-03 251.0 252.4</text>
+          <text x="888" y="200" font-family="Consolas, monospace" font-size="9.5" fill="#eceae4">GS     2026-11-02 518.2 518.2</text>
+          <text x="996" y="255" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#6fcf97">8 plain columns in exact DB order,</text>
+          <text x="996" y="272" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#6fcf97">ready for df_yahoo.to_sql(...)!</text>
+
+          <text x="570" y="330" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#d8d5cc">Look how simple <tspan font-family="Consolas, monospace">.stack(level=1)</tspan> really is: "Take level 1 ('TSLA') off the column roof and swing it down alongside the rows!"</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 1 &mdash; Demystifying Every Step of <code>get_yahoo_data</code>:</strong> Once you see Stages 1&ndash;4 side by side, nothing is mysterious: <code>.stack(level=1, future_stack=True)</code> moves <code>'TSLA'</code> from the second header floor into the row index; <code>.rename_axis(['Date', 'Ticker'])</code> names the two row-index slots; <code>.reset_index(level=1)</code> pops <code>'Ticker'</code> out into a data column; and after looping over <code>['TSLA', 'GS']</code>, <code>pd.concat(all_data).reset_index()</code> stacks <code>TSLA</code> and <code>GS</code> vertically and pops <code>'Date'</code> out into a normal column too!
+        </div>
+      </figure>
+
+      <p>
+        Now look at the final three cleanup lines at the bottom of <code>get_yahoo_data</code>:
+      </p>
+
+      <p>
+        &bull; <code>df = df.rename(columns={'Ticker': 'Symbol', 'Adj Close': 'Adjusted_close'})</code> &mdash; renames <code>'Ticker'</code> to <code>'Symbol'</code> and replaces the space in <code>'Adj Close'</code> with an underscore <code>'Adjusted_close'</code> so both names match <code>DailyTrades</code> in <code>MarketData.db</code>.<br>
+        &bull; <code>df['Date'] = df['Date'].dt.strftime('%Y-%m-%d')</code> &mdash; converts pandas timestamp objects into clean 10-character ISO date strings like <code>'2026-11-02'</code> (which is how SQLite stores dates).<br>
+        &bull; <code>df = df[['Symbol', 'Date', 'Open', 'High', 'Low', 'Close', 'Adjusted_close', 'Volume']]</code> &mdash; puts all 8 columns in the exact order of our SQLite table.
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 3: LINE-BY-LINE THROUGH get_daily_data() (EODHD)              -->
+    <!-- ===================================================================== -->
+    <section id="chapter-3">
+      <h2>3. Function 2 Line-by-Line: <code>get_daily_data</code> (Pulling EODHD Into the Same 8 Columns)</h2>
+
+      <p>
+        Now let's read the complete EODHD function from <code>hw5.py</code> (<span class="citation">Part 6, Slides 62&ndash;63</span>):
+      </p>
+
+<pre><code>def get_daily_data(api: APIClient, symbols: list, start_date: str, end_date: str) -&gt; pd.DataFrame:
+    try:
+        all_eod_data = []
+        for symbol in symbols:
+            try:
+                eod_data = api.get_eod_historical_stock_market_data(
+                    symbol=symbol,
+                    period='d',
+                    from_date=start_date,
+                    to_date=end_date,
+                    order='a'
+                )
+                # Add symbol column to each record
+                for record in eod_data:
+                    record['symbol'] = symbol.split('.')[0]
+                all_eod_data.extend(eod_data)
+                print(f"Fetched {len(eod_data)} EOD records for {symbol}")
+            except Exception as e:
+                print(f"Error fetching EOD data for {symbol}: {e}")
+
+        if not all_eod_data:
+            raise ValueError("No EOD data retrieved for any symbol")
+
+        # Convert list of dicts to DataFrame
+        df = pd.DataFrame(all_eod_data)
+        # Convert 'date' to datetime and sort
+        df['date'] = pd.to_datetime(df['date'])
+        df.sort_values(['symbol', 'date'], inplace=True)
+        # Normalize to ISO date string for consistent DB storage
+        df['date'] = df['date'].dt.strftime('%Y-%m-%d')
+
+        # Reorder columns to put symbol and date first
+        cols = ['symbol', 'date'] + [col for col in df.columns if col not in ['symbol', 'date']]
+        df = df[cols]
+        return df
+    except Exception as e:
+        print(f"Error in get_daily_data: {e}")
+        raise</code></pre>
+
+      <p>
+        Let's unpack the five things happening inside <code>get_daily_data</code> in plain English so every single line makes total sense:
+      </p>
+
+      <p>
+        <strong>1. What does <code>api.get_eod_historical_stock_market_data(...)</code> actually return?</strong><br>
+        Unlike <code>yfinance</code> (which returns a DataFrame), EODHD's Python client parses the JSON response from EODHD's web server and hands you a <strong>Python <code>list</code> of <code>dict</code>s</strong> &mdash; one dictionary per trading day! Here is what one dictionary inside <code>eod_data</code> actually looks like (straight from the terminal output on <span class="citation">Slide 57</span>):
+      </p>
+
+<pre><code>{
+    'date': '2026-11-02',
+    'open': 258.12,
+    'high': 259.87,
+    'low': 252.36,
+    'close': 252.51,
+    'adjusted_close': 252.51,
+    'volume': 5592891
+}</code></pre>
+
+      <p>
+        Look closely at those 7 keys: EODHD <em>already</em> names adjusted close <code>'adjusted_close'</code> with an underscore, <strong>but notice what is missing</strong> &mdash; there is no <code>'symbol'</code> key anywhere inside the dictionary!
+      </p>
+
+      <p>
+        <strong>2. Why we write <code>record['symbol'] = symbol.split('.')[0]</code>:</strong><br>
+        When we query EODHD for US stocks, EODHD requires the <code>.US</code> exchange suffix (<code>'IBM.US'</code>, <code>'MSFT.US'</code>, <code>'GOOGL.US'</code>). Calling <code>"IBM.US".split(".")</code> splits the string at the dot into the two-item list <code>["IBM", "US"]</code>, and <code>[0]</code> grabs <code>"IBM"</code> &mdash; so every dictionary now gets <code>'symbol': 'IBM'</code>, matching the clean ticker symbols in your Lab 1 <code>Stocks</code> table!
+      </p>
+
+      <p>
+        <strong>3. Why <code>all_eod_data.extend(eod_data)</code> instead of <code>.append(eod_data)</code>?</strong><br>
+        This is a classic Python distinction! Remember that <code>eod_data</code> for IBM is already a <em>list</em> of ~20 daily dictionaries: <code>[dict_day1, dict_day2, ...]</code>.
+      </p>
+      <p>
+        &bull; If you wrote <code>all_eod_data.append(eod_data)</code>, Python would stick the entire list inside as a single item, creating a nested list-of-lists: <code>[ [ibm_day1, ibm_day2], [msft_day1, msft_day2] ]</code> &mdash; which completely messes up <code>pd.DataFrame(...)</code>!<br>
+        &bull; Writing <strong><code>all_eod_data.extend(eod_data)</code></strong> unpacks <code>eod_data</code> and pours each individual dictionary directly into one flat list: <code>[ibm_day1, ibm_day2, msft_day1, msft_day2, ...]</code>. And when you hand a flat list of dictionaries to <code>pd.DataFrame(all_eod_data)</code>, pandas automatically turns the dictionary keys into column headers and each dictionary into one row!
+      </p>
+
+      <p>
+        <strong>4. Why convert <code>df['date']</code> to datetime, sort, and convert right back to string?</strong><br>
+        Converting <code>df['date'] = pd.to_datetime(df['date'])</code> ensures pandas understands them as real calendar dates when running <code>df.sort_values(['symbol', 'date'], inplace=True)</code>, and then <code>.dt.strftime('%Y-%m-%d')</code> turns them back into clean <code>'2026-11-02'</code> text strings for SQLite.
+      </p>
+
+      <p>
+        <strong>5. What does <code>cols = ['symbol', 'date'] + [col for col in df.columns if col not in ['symbol', 'date']]</code> do &mdash; and why do lowercase column names work in SQLite?</strong><br>
+        Because we added <code>record['symbol']</code> last, <code>'symbol'</code> ended up as the 8th column on the far right of <code>df</code>. That one-line list comprehension simply says: <em>"Put <code>'symbol'</code> and <code>'date'</code> first, followed by all the remaining columns (<code>'open'</code>, <code>'high'</code>, <code>'low'</code>, <code>'close'</code>, <code>'adjusted_close'</code>, <code>'volume'</code>) in their original order."</em> And why doesn't SQLite complain that EODHD's column names are lowercase (<code>'symbol'</code>, <code>'open'</code>) while <code>DailyTrades</code> was created with capitalized names (<code>'Symbol'</code>, <code>'Open'</code>)? Because <strong>SQLite column names are completely case-insensitive!</strong>
+      </p>
+
+      <div class="callout exam-tip">
+        <div class="callout-title">Quick Exam Bonus From Slides 64&ndash;66 &mdash; How EODHD <em>Intraday</em> Differs From Daily</div>
+        Homework 5 only pulls daily data, so you don't have to code intraday in <code>hw5.py</code> &mdash; <em>but</em> keep three facts from <span class="citation">Slides 64&ndash;66</span> in mind for True/False exam questions on <code>get_intraday_data</code>:<br>
+        1. EODHD's intraday API expects start/end times as <strong>Unix timestamp seconds</strong> (<code>str(int(pd.Timestamp(start_date).timestamp()))</code>).<br>
+        2. EODHD returns intraday <code>'datetime'</code> in <strong>UTC</strong>, so the slide converts it to New York market time via <code>.dt.tz_localize('UTC').dt.tz_convert('America/New_York')</code>.<br>
+        3. EODHD's intraday JSON also includes a raw seconds counter named <code>'timestamp'</code>, so the slide <strong>drops</strong> that raw seconds column and formats <code>'date'</code> as <code>'%Y-%m-%d'</code> and <code>'timestamp'</code> as <code>'%H:%M:%S'</code> to match <code>IntradayTrades</code>!
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 4: LINE-BY-LINE THROUGH insert_or_ignore, main() & Q10        -->
+    <!-- ===================================================================== -->
+    <section id="chapter-4">
+      <h2>4. Functions 3 &amp; 4 Line-by-Line: <code>insert_or_ignore</code>, <code>main()</code>, and Sample Final Question 10</h2>
+
+      <p>
+        Now let's look at the final piece of <code>hw5.py</code> (<span class="citation">Part 6, Slides 59&ndash;61</span>) &mdash; saving both DataFrames into <code>MarketData.db</code> without ever crashing on duplicate primary keys!
+      </p>
+
+<pre><code>def insert_or_ignore(table, conn, keys, data_iter):
+    placeholders = ",".join(["?"] * len(keys))
+    cols = ", ".join(keys)
+    sql = f'INSERT OR IGNORE INTO {table.name} ({cols}) VALUES ({placeholders})'
+    conn.executemany(sql, data_iter)
+
+
+def main() -&gt; None:
+    yahoo_symbols = ['TSLA', 'GS']
+    eodhd_symbols = ['IBM.US', 'MSFT.US', 'GOOGL.US']
+    begdate = dt.date(2026, 11, 1)
+    enddate = dt.datetime.today().strftime('%Y-%m-%d')
+    db_path = 'MarketData.db'
+    try:
+        df_yahoo = get_yahoo_data(yahoo_symbols, begdate, enddate)
+        api = APIClient(env.API_KEY)
+        df_daily = get_daily_data(api, eodhd_symbols, begdate.strftime('%Y-%m-%d'), enddate)
+
+        with sqlite3.connect(db_path) as conn:
+            df_yahoo.to_sql('DailyTrades', conn, if_exists='append',
+                            index=False, method=insert_or_ignore)
+            df_daily.to_sql('DailyTrades', conn, if_exists='append',
+                            index=False, method=insert_or_ignore)
+    except Exception as e:
+        print(f"Error: {e}")</code></pre>
+
+      <h3>What Happens Inside <code>insert_or_ignore(table, conn, keys, data_iter)</code>?</h3>
+
+      <p>
+        At first glance, <code>def insert_or_ignore(table, conn, keys, data_iter):</code> looks magical because <em>you</em> never pass those four arguments yourself &mdash; <strong>pandas passes them into your function automatically</strong> when you write <code>df.to_sql(..., method=insert_or_ignore)</code>! Let's look at the exact real values pandas plugs into those four parameters when saving <code>df_yahoo</code>:
+      </p>
+
+      <p>
+        &bull; <strong><code>table</code>:</strong> A small pandas wrapper object representing the destination SQL table, where <code>table.name</code> is the string <code>'DailyTrades'</code>.<br>
+        &bull; <strong><code>conn</code>:</strong> Your open SQLite connection object.<br>
+        &bull; <strong><code>keys</code>:</strong> The list of your DataFrame's 8 column names: <code>['Symbol', 'Date', 'Open', 'High', 'Low', 'Close', 'Adjusted_close', 'Volume']</code>.<br>
+        &bull; <strong><code>data_iter</code>:</strong> An iterator yielding one 8-item tuple of values per row, like <code>('TSLA', '2026-11-02', 249.5, ...)</code>.
+      </p>
+
+      <p>
+        Now trace the 4 lines inside <code>insert_or_ignore</code> with those real values:
+      </p>
+      <p>
+        1. <code>["?"] * len(keys)</code> makes a list of eight question marks <code>['?', '?', '?', '?', '?', '?', '?', '?']</code>, and <code>",".join(...)</code> glues them together with commas into the string <strong><code>"?,?,?,?,?,?,?,?"</code></strong>.<br>
+        2. <code>", ".join(keys)</code> glues the column names into <strong><code>"Symbol, Date, Open, High, Low, Close, Adjusted_close, Volume"</code></strong>.<br>
+        3. The f-string builds the exact SQLite command:<br>
+        <code>INSERT OR IGNORE INTO DailyTrades (Symbol, Date, Open, High, Low, Close, Adjusted_close, Volume) VALUES (?,?,?,?,?,?,?,?)</code><br>
+        4. <code>conn.executemany(sql, data_iter)</code> bulk-inserts every row tuple! Thanks to SQLite's <strong><code>OR IGNORE</code></strong> keywords, if you run <code>python hw5.py</code> five times in a row, any <code>(Symbol, Date)</code> pair that already exists in <code>DailyTrades</code> is quietly skipped instead of crashing with <code>sqlite3.IntegrityError: UNIQUE constraint failed</code>!
+      </p>
+
+      <h3>Three Tiny Settings Inside <code>main()</code> That Save You From Major Bugs</h3>
+
+      <p>
+        1. <strong>Why <code>if_exists='append'</code> (and NEVER <code>if_exists='replace'</code>!):</strong> If you accidentally wrote <code>if_exists='replace'</code>, pandas would run <code>DROP TABLE DailyTrades</code> first &mdash; wiping out all your Lab 1 stocks <em>and</em> destroying the <code>PRIMARY KEY (Symbol, Date)</code> and <code>FOREIGN KEY</code> rules on the table! Using <code>if_exists='append'</code> keeps the existing Lab 1 table structure intact and adds new rows into it.<br>
+        2. <strong>Why <code>index=False</code>:</strong> Every pandas DataFrame has a row-number index (<code>0, 1, 2, ...</code>) on the far left. If you forget <code>index=False</code> (the default is <code>index=True</code>!), pandas tries to insert a 9th column named <code>index</code> into <code>DailyTrades</code>, crashing immediately with <code>OperationalError: table DailyTrades has no column named index</code>!<br>
+        3. <strong>Why <code>with sqlite3.connect(db_path) as conn:</code> works without writing <code>conn.commit()</code>:</strong> In Python's <code>sqlite3</code> library, using <code>with sqlite3.connect(...) as conn:</code> acts as a <strong>transaction context manager</strong> &mdash; when the <code>with</code> block finishes without an exception, Python <strong>automatically calls <code>conn.commit()</code></strong> for you!
+      </p>
+
+      <h3>Connecting Direct <code>sqlite3</code> Scripts (Slides 46&ndash;55) to Sample Final Question 10</h3>
+
+      <p>
+        What if you are NOT using a <code>with</code> block or pandas <code>to_sql</code>, and instead writing a plain Python <code>sqlite3</code> script from scratch like <span class="citation">Slides 46&ndash;53</span> and <strong>Sample Final Question 10</strong>? Look at the clean 15-line pattern from Slides 48&ndash;49 alongside every bug the professor injected into Sample Final Q10:
+      </p>
+
+<pre><code>import sqlite3
+
+connection = sqlite3.connect("HW2.db")
+cursor = connection.cursor()
+cursor.execute("Drop table if exists Traders;")      # Case-insensitive SQL &amp; trailing ';' are 100% VALID!
+
+sql_command = """                                    # Q10 Bug 1: Multiline string MUST use """...""", NOT "..."!
+Create Table if not exists Traders (
+    TraderID text Primary Key Not Null,
+    LastName text Not Null,
+    FirstName text Not Null,
+    Email text Not Null,
+    Phone text Not Null
+);
+"""
+cursor.execute(sql_command)
+
+# Q10 Bug 2: 5 columns in Traders -> MUST have 5 '?' placeholders: Values(?, ?, ?, ?, ?)
+cursor.executemany("Insert into Traders Values(?, ?, ?, ?, ?)",
+    [
+        ("1234", "ABC", "Joe", "JA123@gs.com", "212-111-1234"),
+        ("1245", "BCD", "Andy", "AB123@jp.com", "212-222-1234"),   # Q10 Bug 3: Must NOT duplicate PK "1234"!
+        ("2345", "ABC", "Smith", "SA234@citi.com", "212-333-1234") # Q10 Bug 4: Must have all 5 tuple items!
+    ]                                                              # (Note: Python None -> SQL NULL if nullable)
+)
+
+connection.commit()    # Q10 Bug 5: MUST be connection.commit()! connection.update() does NOT exist!
+connection.close()</code></pre>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 5: HOMEWORK 5 & SAMPLE FINAL Q10 PRACTICE DRILL               -->
+    <!-- ===================================================================== -->
+    <section id="chapter-5">
+      <h2>5. Homework 5 &amp; Sample Final Question 10 Practice Drill</h2>
+
+      <div class="widget-box" data-mcq>
+        <div class="widget-header">
+          <span class="widget-title">Concept Check 1 &middot; Why <code>get_daily_data</code> Calls <code>.extend()</code> Instead of <code>.append()</code></span>
+        </div>
+        <div class="mcq-question">
+          In <code>get_daily_data</code>, each call to EODHD returns a list of daily dictionaries <code>eod_data</code> for one ticker. Why do we write <code>all_eod_data.extend(eod_data)</code> instead of <code>all_eod_data.append(eod_data)</code>?
+        </div>
+        <div class="mcq-options">
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="append never deletes dictionary keys; instead it nests the entire list as one single element.">
+            Using append automatically deletes lowercase dictionary keys whenever ticker strings contain period characters.
+          </button>
+          <button type="button" class="mcq-option" data-correct="true"
+                  data-explain="eod_data is already a list of dicts; .extend() pours each dict directly into one flat list so pd.DataFrame(all_eod_data) builds one row per trading day!">
+            Using extend pours daily dictionaries into one flat list instead of nesting lists.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="extend simply concatenates list items; date parsing happens later in pd.to_datetime().">
+            Using extend converts every string date directly into integer Unix epoch timestamp seconds.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="Python lists can hold mutable dicts freely via either append or extend.">
+            Using append crashes immediately because Python lists forbid holding mutable dictionary record objects.
+          </button>
+        </div>
+        <div class="tf-feedback"></div>
+      </div>
+
+      <div class="widget-box" data-mcq>
+        <div class="widget-header">
+          <span class="widget-title">Concept Check 2 &middot; Why <code>df.to_sql</code> Uses <code>if_exists='append'</code> and <code>index=False</code></span>
+        </div>
+        <div class="mcq-question">
+          When writing <code>df_yahoo</code> into <code>MarketData.db</code>'s <code>DailyTrades</code> table, why do we pass <code>if_exists='append'</code> and <code>index=False</code>?
+        </div>
+        <div class="mcq-options">
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="if_exists='replace' DROPS the table (destroying PRIMARY KEY constraints and previous rows), and index=True tries to insert a nonexistent 'index' column!">
+            Using replace preserves primary keys while index True skips duplicate rows during bulk insertion.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="if_exists='append' keeps all existing constraints intact, and index=False simply suppresses writing the DataFrame's row index as a SQL column.">
+            Using append drops foreign keys while index False automatically sorts ticker rows inside SQLite.
+          </button>
+          <button type="button" class="mcq-option" data-correct="true"
+                  data-explain="if_exists='append' inserts into the existing Lab 1 table (preserving its PRIMARY KEY and earlier rows), while index=False stops pandas from trying to insert the DataFrame's 0..N index column!">
+            Using append preserves existing table constraints while index False omits extra DataFrame index columns.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="if_exists='fail' raises ValueError whenever the table already exists.">
+            Using fail ignores duplicate dates while index True renames adjusted close columns inside SQLite.
+          </button>
+        </div>
+        <div class="tf-feedback"></div>
+      </div>
+
+      <div class="widget-box" data-tf-gauntlet data-title="Lesson 6C True/False Gauntlet: Homework 5, pandas, yfinance, EODHD &amp; sqlite3 (10 Questions)">
+        <div class="tf-item" data-answer="false"
+             data-explain="Slides 31 &amp; 67: You MUST set auto_adjust=False to get the separate 'Adj Close' column! When auto_adjust=True, yfinance omits 'Adj Close'."
+             data-cite="Part 6, Slides 31 &amp; 67">
+          <div class="tf-statement">In Homework 5, you should call <code>yf.download(..., auto_adjust=True)</code> so that Yahoo Finance includes the <code>'Adj Close'</code> column in the returned DataFrame.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slides 32–33 &amp; 41–42: yf.download returns a 2-level MultiIndex on columns; .stack(level=1, future_stack=True) pivots the Ticker level from the column header down into the row index."
+             data-cite="Part 6, Slides 32&ndash;33 &amp; 41&ndash;42">
+          <div class="tf-statement">The DataFrame returned by <code>yf.download()</code> has a Multi-Level Column Index, and <code>.stack(level=1, future_stack=True)</code> moves the ticker level out of the column header into the row index.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 39 explicitly defines a DataFrame as a tabular data structure with row and column indices that can be thought of as a dict of Series sharing the same index."
+             data-cite="Part 6, Slide 39">
+          <div class="tf-statement">A <code>pandas.DataFrame</code> allows different columns to have different data types and can conceptually be thought of as a dictionary of <code>Series</code> sharing the same row index.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="'IBM.US'.split('.') produces ['IBM', 'US'], so [0] extracts 'IBM' without the '.US' exchange suffix."
+             data-cite="HW5, get_daily_data">
+          <div class="tf-statement">In <code>hw5.py</code>, writing <code>symbol.split('.')[0]</code> on <code>'GOOGL.US'</code> extracts the clean ticker string <code>'GOOGL'</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Sample Final Q10 &amp; Slide 53: sqlite3.Connection has NO .update() method! You must call connection.commit() (or use 'with sqlite3.connect(...) as conn:') to commit inserts."
+             data-cite="Part 6, Slide 53 &amp; Sample Final Q10">
+          <div class="tf-statement">In Python <code>sqlite3</code>, calling <code>connection.update()</code> commits pending <code>INSERT</code> statements to disk before closing the connection.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 51: Market orders in Orders pass None for Price, which Python's sqlite3 driver stores as SQL NULL."
+             data-cite="Part 6, Slide 51">
+          <div class="tf-statement">Passing Python's <code>None</code> inside a parameter tuple to <code>cursor.executemany()</code> inserts a SQL <code>NULL</code> value into SQLite.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 61: ['?'] * len(keys) joined with ',' creates one '?' placeholder per column, and conn.executemany(sql, data_iter) runs 'INSERT OR IGNORE INTO ...' across all rows."
+             data-cite="Part 6, Slide 61">
+          <div class="tf-statement">Passing <code>method=insert_or_ignore</code> to <code>df.to_sql()</code> lets pandas execute <code>INSERT OR IGNORE INTO ...</code> so duplicate <code>(Symbol, Date)</code> primary keys are skipped instead of raising <code>IntegrityError</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="SQLite column names are case-insensitive ('adjusted_close' matches 'Adjusted_close'), NOT space-insensitive! 'Adj Close' with a space does NOT match 'Adjusted_close' with an underscore and must be renamed!"
+             data-cite="HW5, get_yahoo_data">
+          <div class="tf-statement">Because SQLite column names ignore spaces, a pandas column named <code>'Adj Close'</code> automatically maps into <code>DailyTrades</code>'s <code>Adjusted_close</code> column without renaming.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slides 64–66: EODHD's intraday endpoint returns UTC datetimes, which are localized to UTC, converted to 'America/New_York', and split into '%Y-%m-%d' date and '%H:%M:%S' timestamp strings."
+             data-cite="Part 6, Slides 64&ndash;66">
+          <div class="tf-statement">In Lecture Part 6's EODHD intraday pipeline, UTC datetimes are converted to <code>'America/New_York'</code> time and formatted as <code>'%H:%M:%S'</code> after dropping the API's raw epoch-seconds <code>'timestamp'</code> field.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 41: price.pct_change() computes period-over-period percentage returns, returns.corr() computes the correlation matrix, and returns.cov() computes the covariance matrix."
+             data-cite="Part 6, Slides 41 &amp; 43">
+          <div class="tf-statement">On a pandas DataFrame of daily closing prices, calling <code>price.pct_change()</code> computes daily simple returns, from which <code>.corr()</code> and <code>.cov()</code> compute return correlations and covariances.</div>
+        </div>
+      </div>
+
+      <!-- Handwritten Recall: insert_or_ignore -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Closed-Book Paper Test &middot; Write <code>insert_or_ignore</code> &amp; <code>to_sql</code> From Memory</span>
+        </div>
+        <p>
+          Without peeking at Chapter 4, write the 4-line <code>def insert_or_ignore(table, conn, keys, data_iter):</code> helper and the <code>with sqlite3.connect(db_path) as conn:</code> block that appends <code>df_daily</code> into <code>'DailyTrades'</code>:
+        </p>
+        <textarea class="recall-textarea" style="min-height: 140px;" placeholder="def insert_or_ignore(table, conn, keys, data_iter):&#10;    ..."></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Code</button>
+        <div class="solution-reveal">
+<pre><code>def insert_or_ignore(table, conn, keys, data_iter):
+    placeholders = ",".join(["?"] * len(keys))
+    cols = ", ".join(keys)
+    sql = f"INSERT OR IGNORE INTO {table.name} ({cols}) VALUES ({placeholders})"
+    conn.executemany(sql, data_iter)
+
+with sqlite3.connect(db_path) as conn:
+    df_daily.to_sql(
+        "DailyTrades",
+        conn,
+        if_exists="append",
+        index=False,
+        method=insert_or_ignore,
+    )</code></pre>
+        </div>
+      </div>
+
+      <!-- Official Sample Final Question 10 Bug Hunter -->
+      <div class="widget-box" data-bug-hunter>
+        <div class="widget-header">
+          <span class="widget-title">Official Sample Final Question 10 Bug Hunter &middot; Circle ONLY the Real Errors (False Positives Cost -1!)</span>
+          <div style="display:flex;gap:0.5rem;">
+            <button type="button" class="btn btn-primary" data-grade-bugs>Grade My Circled Lines</button>
+            <button type="button" class="btn" data-reset-bugs>Reset</button>
+          </div>
+        </div>
+        <p style="font-size:0.88rem;color:var(--ink-muted);margin-top:0;">
+          Click every line below that contains a genuine Python or SQLite error. Watch out for valid lines &mdash; circling a valid line deducts 1 point just like on the real final exam!
+        </p>
+        <div class="bug-code-list">
+          <div class="bug-line" data-bug="false" data-fix="Valid standard-library sqlite3 import.">import sqlite3</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid connection call — forward slashes in Windows paths work fine in Python.">connection = sqlite3.connect("C:/sqlite/quiz.db")</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid cursor creation.">cursor = connection.cursor()</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid SQL! Mixed-case SQL keywords and a trailing semicolon inside execute() are completely valid.">cursor.execute("Drop table if exists Traders;")</div>
+          <div class="bug-line" data-bug="true" data-fix="SyntaxError! A single quote &quot; cannot span multiple lines in Python; must open with triple quotes &quot;&quot;&quot; (or ''').">sql_command = "</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid SQL CREATE TABLE line inside the multiline string.">Create Table if not exists Traders (</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid primary key column definition.">TraderID text Primary Key Not Null,</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid column definition.">LastName text Not Null,</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid column definition.">FirstName text Not Null,</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid column definition.">Email text Not Null,</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid final column definition.">Phone text Not Null</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid closing parenthesis and semicolon for CREATE TABLE.">);</div>
+          <div class="bug-line" data-bug="true" data-fix="SyntaxError! Must close the multiline string with matching triple quotes &quot;&quot;&quot; instead of a single &quot;.">  "</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid cursor.execute(sql_command) call.">cursor.execute(sql_command)</div>
+          <div class="bug-line" data-bug="true" data-fix="Placeholder count mismatch! Traders has 5 columns, so Values(?, ?, ?) only provides 3 placeholders instead of Values(?, ?, ?, ?, ?).">cursor.executemany("insert into Traders Values(?, ?, ?)",</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid opening bracket of the list of tuples.">[</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid 5-item tuple for TraderID '1234'.">  ("1234", "ABC", "Joe", "JA123@gs.com", "212-111-1234"),</div>
+          <div class="bug-line" data-bug="true" data-fix="IntegrityError (Duplicate Primary Key)! TraderID '1234' was already used on the line above; Andy needs a unique TraderID (e.g. '1245').">  ("1234", "BCD", "Andy", "AB123@jp.com", "212-222-1234"),</div>
+          <div class="bug-line" data-bug="true" data-fix="ProgrammingError (Missing 5th column value)! Only 4 items supplied for a 5-column table — missing Phone string (e.g. '212-333-1234').">  ("2345", "ABC", "Smith", "SA234@citi.com")</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid closing bracket.">]</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid closing parenthesis.">)</div>
+          <div class="bug-line" data-bug="true" data-fix="AttributeError! sqlite3.Connection has no .update() method — must be connection.commit()!">connection.update()</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid connection.close() call.">connection.close()</div>
+        </div>
+        <div class="solution-reveal" data-bug-result></div>
+      </div>
+    </section>
+
+    <footer class="lesson-footer">
+      <div class="ask-teacher-box">
+        <strong>Your 3-Part Lecture 6 Suite Is Complete!</strong><br>
+        &bull; <a href="0006-python-big-o-and-containers.html"><strong>Lesson 6A:</strong> Big-O From Scratch &amp; Python Container Internals</a><br>
+        &bull; <a href="0006b-quiz2-stack-and-queue-walkthrough.html"><strong>Lesson 6B:</strong> Complete Line-by-Line Walkthrough of Quiz 2 (<code>Stack</code>, <code>Queue</code> &amp; <code>quiz2.py</code>)</a><br>
+        &bull; <a href="0006c-hw5-yfinance-eodhd-and-sqlite-walkthrough.html"><strong>Lesson 6C:</strong> Complete Line-by-Line Walkthrough of Homework 5 (<code>hw5.py</code> &amp; Sample Final Q10)</a><br>
+        &bull; <a href="../reference/06-python-big-o-sqlite-pandas.html"><strong>Printable Reference Sheet 06</strong></a><br><br>
+        Try rebuilding <code>hw5.py</code> from scratch inside <code>All Homeworks/fre7831-fall2026-fre7831-hw05-awsomekevin12/</code> (your <code>env.py</code> API key and <code>MarketData.db</code> are already waiting there!), paste any questions or code you want checked, and when you feel 100% solid on 6A, 6B, and 6C, we'll move on to our final lecture: <strong>Part 7 (DuckDB &amp; Multi-Agent Equity Research)</strong>!
+      </div>
+    </footer>
+
+  </main>
+
+  <script src="../assets/exam-widgets.js"></script>
+</body>
+</html>

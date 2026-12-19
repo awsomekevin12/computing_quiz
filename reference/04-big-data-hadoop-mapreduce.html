@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FRE 7831 Reference 04 — Part 4 (Big Data, Hadoop &amp; MapReduce) + HW3/HW4 Cheat Sheet</title>
+  <link rel="stylesheet" href="../assets/tufte-course.css">
+</head>
+<body>
+  <nav class="course-nav">
+    <span class="brand">NYU FRE 7831 &middot; Reference 04</span>
+    <div class="nav-links">
+      <a href="00-glossary-and-syllabus.html">00 Syllabus &amp; Glossary</a>
+      <a href="01-market-data-json-curl.html">01 Part 1 + HW1</a>
+      <a href="04-big-data-hadoop-mapreduce.html"><strong>04 Part 4 + HW3/HW4 Fact Sheet</strong></a>
+      <a href="../lessons/0004-big-data-hadoop-mapreduce.html">Lesson 0004 &rarr;</a>
+      <a href="../lessons/0004b-hw4-file-io-and-mapreduce.html">Lesson 0004B (File I/O &amp; HW4) &rarr;</a>
+    </div>
+  </nav>
+
+  <header>
+    <p class="eyebrow">Printable Reference Sheet 04 &middot; Lecture Part 4 (All 43 Slides) + Sample Final Q5/Q6/Q9 + HW3 &amp; HW4</p>
+    <h1>Big Data, Hadoop, MapReduce &amp; Multithreaded C++ Fact Sheet</h1>
+    <p class="subtitle">Compressed, high-density exam reference covering every T/F fact, architecture table, 6-stage MapReduce diagram template, and C++ pattern from Part 4.</p>
+  </header>
+
+  <section>
+    <h2>1. Big Data &amp; Financial Market Specifics (Slides 2–10)</h2>
+    <div class="ref-grid">
+      <div class="ref-card">
+        <h3>The Four Vs &amp; Scale Facts (Slides 2, 4, 9–10)</h3>
+        <ul>
+          <li><strong>Big Data Definition:</strong> Datasets whose <em>size, data type, and frequency</em> exceed traditional DBMS processing, storage, extraction, and security.</li>
+          <li><strong>Four Vs:</strong> <strong>Volume</strong> (amount), <strong>Velocity</strong> (arrival &amp; processing speed), <strong>Variety</strong> (structural diversity/complexity), <strong>Value</strong> (business benefit).</li>
+          <li><strong>RDBMS Limits (Slide 9):</strong> Built for <em>structured data</em> (~10% slice) to answer <em>known questions quickly</em>; rigid for new types/questions; expensive at PB scale.</li>
+          <li><strong>Global Scale (Slide 10):</strong> <strong>1 ZB = 1 trillion GB</strong> (10<sup>12</sup> GB). IDC Data Age 2025: 33 ZB (2018) &rarr; 45 ZB (2019) &rarr; 175 ZB (2025 forecast).</li>
+        </ul>
+      </div>
+      <div class="ref-card">
+        <h3>Financial Markets Big Data Traps (Slides 5–8)</h3>
+        <ul>
+          <li><strong>Volume Trap:</strong> Financial data volume is <strong>usually NOT large</strong> vs. social media/retail; <strong>complexity &amp; update frequency</strong> are the real challenges.</li>
+          <li><strong>Velocity &amp; Precision:</strong> Up to <strong>millions of updates/sec</strong> at peak; query responses needed in <strong>milliseconds</strong>; trade prices must be <strong>exact</strong>; timestamps resolved within <strong>nanoseconds</strong>.</li>
+          <li><strong>Structured vs. Unstructured:</strong> <em>Structured</em> = fixed-length char/byte/bit records, XML, tick trades/quotes, EOD &amp; historical price series. <em>Semi-structured</em> = JSON feeds (Slide 10). <em>Unstructured</em> = news, social media, <strong>corporate actions text</strong>, <strong>phone audio recordings</strong> (require NLP/parsing).</li>
+          <li><strong>Security Gap:</strong> 24&times;7 uptime, access controls, audit trails, and <strong>rollbacks</strong> exceed many open-source Big Data tools.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Schema-on-Write vs. Schema-on-Read, DuckDB &amp; Hadoop Ecosystem (Slides 11–19, 25, 31)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>System</th>
+          <th>Storage / Schema Model</th>
+          <th>Key Exam Facts &amp; Pros</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Traditional RDBMS</strong><br><span class="citation">Slides 9, 12</span></td>
+          <td><strong>Schema-on-Write</strong> (row-oriented; schema required <em>before</em> load; explicit load transforms data; new columns added before loading).</td>
+          <td>Pros: <strong>1) Reads are Fast</strong>, <strong>2) Standards and Governance</strong>. Optimized for known questions on structured data.</td>
+        </tr>
+        <tr>
+          <td><strong>Apache Hadoop</strong><br><span class="citation">Slides 12, 14–18, 25</span></td>
+          <td><strong>Schema-on-Read</strong> (raw files copied untouched to HDFS; <strong>SerDe</strong> [Serializer/Deserializer] applies <em>late binding</em> on read; retroactive column parsing).</td>
+          <td>Pros: <strong>1) Loads are Fast</strong>, <strong>2) Flexibility and Agility</strong>. Commodity hardware where <strong>failure is the norm</strong> (1,000 disks &times; 1/1,000 MTBF); HDFS block replication + checksums; <strong>WORM</strong> (Write-Once, Read-Many); <strong>bring computing to the data</strong> (DataNodes process local blocks).</td>
+        </tr>
+        <tr>
+          <td><strong>Analytic RDBMS &amp; DuckDB</strong><br><span class="citation">Slides 11, 13</span></td>
+          <td>Column-oriented, MPP, or in-memory engines optimized for bulk-load and fast aggregate SQL queries.</td>
+          <td><strong>DuckDB:</strong> Column-oriented SQL OLAP; runs <strong>in-process</strong> inside Python/C++ (<strong>no separate server</strong>); uses multiple CPU cores on one machine; queries CSV/Parquet/JSON directly (<code>FROM read_csv('ohlcv.csv')</code>) without importing.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p>
+      <strong>9 Hadoop Utilities (Slide 19):</strong>
+      <strong>Hive</strong> (SQL-like language + metadata repository; Lab 2 uses HiveServer2 + PostgreSQL metastore + HDFS NameNode/DataNode + YARN ResourceManager/NodeManager <span class="citation">Slide 31</span>) &middot;
+      <strong>Pig</strong> (high-level data-analysis language) &middot;
+      <strong>HBase</strong> (Hadoop database for <em>random, real-time read/write</em> access) &middot;
+      <strong>Zookeeper</strong> (distributed coordination) &middot;
+      <strong>Flume</strong> (log/event collection &amp; aggregation) &middot;
+      <strong>Sqoop</strong> (integrating Hadoop &harr; RDBMS) &middot;
+      <strong>Oozie</strong> (server workflow engine) &middot;
+      <strong>Hue</strong> (browser desktop UI) &middot;
+      <strong>Whirr</strong> (library for running Hadoop in the cloud).
+    </p>
+  </section>
+
+  <section>
+    <h2>3. MapReduce 6-Stage Pipeline &amp; Exam Templates (Slides 20–30, Final Q5 &amp; Q6)</h2>
+    <p>
+      <strong>Programming Model (Dean &amp; Ghemawat, 2008, ~20,000 PB/day <span class="citation">Slide 20</span>):</strong> Users write only <code>map</code> (<code>input &rarr; &lt;key, value&gt;</code>) and <code>reduce</code> (<code>&lt;key, values&gt; &rarr; &lt;result&gt;</code>); runtime handles parallelization, fault recovery, and network shuffle.
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>1. Input</th>
+          <th>2. Splitting</th>
+          <th>3. Mapping (+ Combiner)</th>
+          <th>4. Shuffling</th>
+          <th>5. Reducing</th>
+          <th>6. Final Result</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Raw text / 120 tickers + SPY / 2.76 GB <code>SPY_May_2012.csv</code></td>
+          <td>Divide into disjoint chunks across processors / DataNodes</td>
+          <td>Parse chunk &rarr; emit <code>&lt;K, V&gt;</code> pairs (<em>Sample Final Q5!</em>). Optional local <strong>Combiner</strong> pre-aggregates per mapper.</td>
+          <td>Cross-route &amp; group identical keys from all Mappers together</td>
+          <td>Aggregate each key's value list (sum word counts; Beat/Meet/Miss AAR &amp; CAAR; 15-min Avg Qty &amp; 1st 5/21 price)</td>
+          <td>Merged key-value output / <code>part0..k</code> / gnuplot CAAR chart / <code>outputs.csv</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>4. Canonical C++ Multithreaded <code>WordCounter</code> (Sample Final Q9 &amp; HW3/HW4)</h2>
+    <div class="ref-grid">
+      <div class="ref-card">
+        <h3>Sample Final Q9 Exact Paper Solution</h3>
+        <pre><code>class WordCounter {
+private:
+    map&lt;string, int&gt; ResultTables[no_of_threads];
+public:
+    void Map() {
+        thread parser(Parser(), ',');
+        thread counter1(Counter(), &amp;ResultTables[0], 0);
+        thread counter2(Counter(), &amp;ResultTables[1], 3);
+        thread counter3(Counter(), &amp;ResultTables[2], 6);
+
+        parser.join();
+        counter1.join();
+        counter2.join();
+        counter3.join();
+    }
+    void Reduce() {
+        for (int i = 0; i &lt; no_of_threads; i++) {
+            for (map&lt;string, int&gt;::iterator itr = ResultTables[i].begin();
+                 itr != ResultTables[i].end(); itr++)
+                ResultTable[itr-&gt;first] += itr-&gt;second;
+        }
+    }
+};</code></pre>
+      </div>
+      <div class="ref-card">
+        <h3>Key C++ Rules &amp; HW3/HW4 Patterns</h3>
+        <ul>
+          <li><strong>Why No Mutex?</strong> Each thread writes only to its own <code>ResultTables[i]</code> (Slide 24); <code>Reduce()</code> runs single-threaded after <code>.join()</code>.</li>
+          <li><strong><code>std::map::operator[]</code>:</strong> If key is missing, inserts key with value <code>0</code> before applying <code>+=</code>.</li>
+          <li><strong>Arbitrary File Size Slice Formula (HW3):</strong><br>
+            <code>int chunk = N / K;</code><br>
+            <code>int start = t * chunk;</code><br>
+            <code>int end = (t == K - 1) ? N : start + chunk;</code><br>
+            (Prevents dropping the last <code>N % K</code> words!)</li>
+          <li><strong>Case-Insensitive + Non-Numeric Filter (HW3):</strong> Lowercase with <code>std::tolower((unsigned char)c)</code>; reject tokens composed purely of digits/<code>'.'</code>; format output with <code>setw(25) &lt;&lt; key &lt;&lt; setw(10) &lt;&lt; val</code>.</li>
+          <li><strong>HW4 SPY VWAP Rules (Slides 34–41):</strong> Filter <code>Type == "Trade"</code> (ignore quotes); shift GMT &minus; 4h &rarr; NYC time; 27 buckets <code>09:30:00</code>..<code>16:00:00</code>; average <code>5/1–5/20</code> qty across trading days; take <strong>1st trade price on 5/21</strong> per bucket.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</body>
+</html>

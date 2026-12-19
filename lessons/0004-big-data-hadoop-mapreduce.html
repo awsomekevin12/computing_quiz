@@ -1,0 +1,1354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lecture 4 Retaught &mdash; Big Data, Hadoop &amp; MapReduce (Intuitive Guide + HW Roadmap)</title>
+  <link rel="stylesheet" href="../assets/tufte-course.css">
+</head>
+<body>
+  <nav class="course-nav">
+    <span class="brand">NYU FRE 7831 &middot; Lecture 4 Complete Guide</span>
+    <div class="nav-links">
+      <a href="0001-market-data-and-json.html">Part 1</a>
+      <a href="0002-relational-db-sqlite-drill.html">Part 2</a>
+      <a href="0003-lab1-quiz1-drill.html">Part 3</a>
+      <a href="0004-big-data-hadoop-mapreduce.html"><strong>Part 4: Big Data &amp; MapReduce</strong></a>
+      <a href="0004b-hw4-file-io-and-mapreduce.html">Part 4B: File I/O &amp; HW4 Guide</a>
+      <a href="../reference/04-big-data-hadoop-mapreduce.html">Printable Cheat Sheet</a>
+      <a href="../All%20lectures/Part%204-Big%20Data%20and%20Hadoop.pdf">Original Slides (PDF)</a>
+    </div>
+  </nav>
+
+  <header style="margin-bottom: 2.5rem;">
+    <p class="eyebrow">Lecture 4 Retaught From Scratch &middot; Intuitive Deep Dive + Illustrations + Homework Roadmap</p>
+    <h1 style="font-size: 2.45rem;">Understanding Big Data, Hadoop, and MapReduce</h1>
+    <p class="subtitle" style="font-size: 1.18rem; max-width: 95ch;">
+      Forget the choppy slide bullets for twenty minutes. Let's build the whole mental picture from the ground up &mdash; why Wall Street data breaks ordinary databases, how Hadoop and DuckDB approach large files differently, how multithreaded C++ naturally turns into MapReduce, and exactly how to solve Homework 3 and Homework 4.
+    </p>
+  </header>
+
+  <main class="lesson-prose">
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 1: WHAT BIG DATA ACTUALLY MEANS IN FINANCE                    -->
+    <!-- ===================================================================== -->
+    <section id="chapter-1">
+      <h2>1. Why Financial "Big Data" Is Different From Silicon Valley Big Data</h2>
+
+      <p>
+        When most textbooks introduce <strong>Big Data</strong>, they simply define it as datasets whose size, data types, and arrival speed push past what traditional relational database systems (like SQLite, MySQL, or Oracle) can store, process, extract, and secure efficiently. Industry folks summarize those pressures as the <strong>Four Vs</strong>: <em>Volume</em> (how much data you capture and store), <em>Velocity</em> (how fast it pours in and how quickly you must act on it), <em>Variety</em> (how messy and structurally diverse the inputs are), and <em>Value</em> (whether you can actually turn all that raw noise into a profitable business decision).
+      </p>
+
+      <p>
+        If you stop there, though, you will fall right into one of your professor's favorite exam traps. When people think of Big Data at Google, Meta, or Amazon, they think of <strong>Volume</strong> first &mdash; billions of smartphone photos, YouTube videos, and shopping clicks adding up to petabytes or zettabytes (for scale, <strong>one zettabyte [ZB] is one trillion gigabytes</strong>, and global annual data creation grew from 33 ZB in 2018 to a forecasted 175 ZB by 2025). In capital markets, surprisingly, <strong>total data volume is usually not that huge</strong> compared to social media or global retail. All US equity trades across an entire year fit comfortably on a few hard drives.
+      </p>
+
+      <p>
+        So why do traditional databases still choke on Wall Street? Because finance trades extreme <em>volume</em> for extreme <strong>frequency, precision, structural variety, and security</strong>. Picture what happens on an equity trading desk at 9:30:00 AM when the market opens. Millions of quote updates and trade executions per second blast across the exchange feeds. If an algorithmic execution engine queries recent market activity, getting an answer back in four seconds is useless &mdash; the price moved fifty times while you waited. Financial queries often have to return in <strong>milliseconds</strong>, which forces firms to rely on massively parallel processing (MPP), in-memory storage, and bare-metal C or C++ code.
+      </p>
+
+      <p>
+        At the exact same time, finance has zero tolerance for approximation. If Instagram miscounts the "likes" on a reel by 0.01%, nobody notices or cares. If a market database rounds a trade price wrong by a penny, or stamps a trade two milliseconds late, compliance systems break and money disappears &mdash; trade prices must be <strong>exact</strong>, and timestamps must be resolved down to <strong>nanoseconds</strong>. Even worse, banks require 24&times;7 uptime, strict role-based access controls, complete audit trails, and transactional <strong>rollbacks</strong> when something fails mid-batch. Many popular open-source Big Data tools grew up at consumer web companies that didn't care about audit trails or rollbacks, so out of the box they lacked the enterprise-grade security banks demand.
+      </p>
+
+      <p>
+        Finally, consider the <strong>variety</strong> of data a trading or risk desk actually consumes. Traditional SQL databases were built for the ~10% of the world's data that is neatly <strong>structured</strong> &mdash; records divided into predefined fields with known meanings and fixed byte/bit lengths (or strict XML tags), such as live trade reports, bid/ask quotes, end-of-day price snapshots, and historical OHLCV time series. Alongside that sits <strong>semi-structured</strong> data like JSON market feeds. Today, roughly 90% of data growth comes from <strong>unstructured</strong> data that has no predefined table layout at all and requires Natural Language Processing (NLP) or audio parsing before a model can touch it: breaking news wires, social media posts, <strong>audio recordings of trades negotiated over the phone</strong>, and &mdash; a classic exam detail &mdash; key reference data like <strong>corporate actions</strong> (mergers, spin-offs, complex dividend terms), which exchanges and issuers frequently publish as prose text announcements rather than clean numeric tables.
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 2: SCHEMA-ON-WRITE VS SCHEMA-ON-READ + DUCKDB                 -->
+    <!-- ===================================================================== -->
+    <section id="chapter-2">
+      <h2>2. Two Opposite Storage Philosophies: Schema-on-Write vs. Schema-on-Read (and Where DuckDB Fits)</h2>
+
+      <p>
+        Traditional relational databases are wonderful when you already know what your data looks like and what questions you plan to ask next week. You design normalized tables, define column types, build indexes, and run fast SQL queries. The trouble starts when datasets reach petabyte scale or when data formats keep mutating. That tension gave birth to two completely opposite philosophies for getting data into a system: <strong>Schema-on-Write</strong> (traditional databases) and <strong>Schema-on-Read</strong> (Hadoop).
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1100 390" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Schema-on-Write versus Schema-on-Read architecture diagram">
+          <defs>
+            <marker id="arrow-dark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#d8d5cc"/>
+            </marker>
+            <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef7d7d"/>
+            </marker>
+            <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#6fcf97"/>
+            </marker>
+          </defs>
+
+          <!-- Top Lane: Schema-on-Write -->
+          <rect x="15" y="15" width="1070" height="168" rx="8" fill="#181a20" stroke="#383d4a" stroke-width="1.5"/>
+          <text x="35" y="44" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700" fill="#ef7d7d">TRADITIONAL RDBMS: "SCHEMA-ON-WRITE" (Strict Customs Gate at the Door)</text>
+
+          <!-- Raw CSV/Feed -->
+          <rect x="35" y="68" width="170" height="82" rx="6" fill="#222630" stroke="#7e8599" stroke-width="1.5"/>
+          <text x="120" y="96" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#eceae4">Incoming Raw Data</text>
+          <text x="120" y="116" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" fill="#a8a59b">SPY, 130.16, 500</text>
+          <text x="120" y="134" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#949188">(New extra field? BLOCKED!)</text>
+
+          <line x1="205" y1="109" x2="275" y2="109" stroke="#d96b6b" stroke-width="2.5" marker-end="url(#arrow-red)"/>
+          <text x="240" y="99" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600" fill="#ef7d7d">Slow Load</text>
+
+          <!-- Strict Schema Checkpoint -->
+          <rect x="280" y="60" width="250" height="98" rx="6" fill="#2e191b" stroke="#d96b6b" stroke-width="2"/>
+          <text x="405" y="85" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#ef7d7d">1. Pre-Defined Schema Gate</text>
+          <text x="405" y="105" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#d8d5cc">Must CREATE TABLE first.</text>
+          <text x="405" y="123" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#d8d5cc">Parses, validates &amp; transforms</text>
+          <text x="405" y="141" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#d8d5cc">into internal DB row format.</text>
+
+          <line x1="530" y1="109" x2="595" y2="109" stroke="#8b92a6" stroke-width="2" marker-end="url(#arrow-dark)"/>
+
+          <!-- Structured DB Storage -->
+          <rect x="600" y="68" width="215" height="82" rx="6" fill="#222630" stroke="#8b92a6" stroke-width="1.5"/>
+          <text x="707" y="95" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#eceae4">2. Structured DB Tables</text>
+          <text x="707" y="115" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#c2bfb5">Clean, typed, governed rows</text>
+          <text x="707" y="134" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#6fcf97" font-weight="600">Standards &amp; Governance</text>
+
+          <line x1="815" y1="109" x2="885" y2="109" stroke="#4fa874" stroke-width="2.5" marker-end="url(#arrow-green)"/>
+          <text x="850" y="99" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" font-weight="700" fill="#6fcf97">Fast Read!</text>
+
+          <!-- Query Result -->
+          <rect x="890" y="73" width="175" height="72" rx="6" fill="#15281e" stroke="#4fa874" stroke-width="1.8"/>
+          <text x="977" y="103" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#6fcf97">3. SQL Query</text>
+          <text x="977" y="124" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#eceae4">Instant answers to known Qs</text>
+
+          <!-- Bottom Lane: Schema-on-Read -->
+          <rect x="15" y="205" width="1070" height="170" rx="8" fill="#181a20" stroke="#383d4a" stroke-width="1.5"/>
+          <text x="35" y="234" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700" fill="#6fcf97">HADOOP: "SCHEMA-ON-READ" (Dump Raw Boxes Into the Warehouse Now, Put On Translator Glasses Later)</text>
+
+          <!-- Raw Files -->
+          <rect x="35" y="258" width="170" height="82" rx="6" fill="#222630" stroke="#7e8599" stroke-width="1.5"/>
+          <text x="120" y="286" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#eceae4">Any Raw Data Stream</text>
+          <text x="120" y="305" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" fill="#a8a59b">CSV / JSON / Logs / News</text>
+          <text x="120" y="324" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#6fcf97">(New fields? Walk right in!)</text>
+
+          <line x1="205" y1="299" x2="295" y2="299" stroke="#4fa874" stroke-width="2.5" marker-end="url(#arrow-green)"/>
+          <text x="250" y="288" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" font-weight="700" fill="#6fcf97">Fast Copy!</text>
+
+          <!-- HDFS Raw File Store -->
+          <rect x="300" y="258" width="230" height="82" rx="6" fill="#15281e" stroke="#4fa874" stroke-width="1.8"/>
+          <text x="415" y="285" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#6fcf97">1. HDFS Raw File Store</text>
+          <text x="415" y="305" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#d8d5cc">Copied verbatim &mdash; ZERO</text>
+          <text x="415" y="323" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#d8d5cc">transformation on write.</text>
+
+          <line x1="530" y1="299" x2="600" y2="299" stroke="#8b92a6" stroke-width="2" marker-end="url(#arrow-dark)"/>
+
+          <!-- SerDe Late Binding -->
+          <rect x="605" y="250" width="250" height="98" rx="6" fill="#2a2214" stroke="#c99f49" stroke-width="2"/>
+          <text x="730" y="276" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#f0c36d">2. SerDe Applied at Read Time</text>
+          <text x="730" y="296" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#d8d5cc">(Serializer / Deserializer)</text>
+          <text x="730" y="314" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#d8d5cc">"Late binding" extracts columns;</text>
+          <text x="730" y="332" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#f0c36d" font-weight="600">updating SerDe works retroactively!</text>
+
+          <line x1="855" y1="299" x2="905" y2="299" stroke="#8b92a6" stroke-width="2" marker-end="url(#arrow-dark)"/>
+
+          <!-- Flexible Query -->
+          <rect x="910" y="263" width="155" height="72" rx="6" fill="#222630" stroke="#8b92a6" stroke-width="1.5"/>
+          <text x="987" y="292" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#eceae4">3. Query Output</text>
+          <text x="987" y="313" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#6fcf97" font-weight="600">Flexibility &amp; Agility</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 1 &mdash; Slide 12 Visualized:</strong> Traditional databases pay the parsing cost <em>up front on write</em> (slow loads, rigid schemas, but fast governed reads). Hadoop dumps raw files straight onto disk (fast loads) and uses a <strong>SerDe</strong> to parse out columns <em>later during read time</em>.
+        </div>
+      </figure>
+
+      <p>
+        Look at Figure 1 and picture a real shipping warehouse. A traditional relational database (<strong>Schema-on-Write</strong>) stations a strict customs inspector at the front gate. Before a single record can enter the building, you must create the exact table schema (<code>CREATE TABLE ...</code>), and an explicit load operation unpacks and transforms the incoming data into the database's internal binary structure. If tomorrow's data feed includes a new column you haven't explicitly added to the table yet, the load fails at the door. The upside is that once everything is shelved inside, <strong>reads are super fast</strong> and the organization gets clean <strong>standards and governance</strong>.
+      </p>
+
+      <p>
+        Hadoop flips that completely upside down into <strong>Schema-on-Read</strong>. When ten gigabytes of trade logs arrive, Hadoop doesn't inspect or transform a single byte &mdash; it simply copies the raw file straight into distributed storage. That makes <strong>loads blazingly fast</strong>. Only later, at the moment you actually read the file, does Hadoop apply a parser module called a <strong>SerDe (Serializer/Deserializer)</strong> to pull out the columns your query asked for (computer scientists call this <em>late binding</em>). Notice the magic superpower this gives you: new columns or messy fields can start flowing into your storage anytime without breaking ingestion, and as soon as you update your SerDe rules, those columns show up <em>retroactively</em> across your historical files without reloading anything. You trade away raw read speed to gain <strong>fast loads, flexibility, and agility</strong>.
+      </p>
+
+      <h3>Where Do Analytic Databases and DuckDB Fit In?</h3>
+      <p>
+        Hadoop isn't the only modern answer to Big Data. Slide 11 splits Big Data technologies into two camps: distributed <strong>Hadoop</strong> clusters on one side, and <strong>Analytic RDBMSs</strong> (like Teradata, Greenplum, Netezza, MonetDB, and <strong>DuckDB</strong>) on the other. Why did traditional SQLite or MySQL struggle with analytical queries like <em>"sum the traded volume of every stock across 200 million rows"</em>? Because traditional OLTP databases store data <strong>row by row</strong>: on disk, <code>Symbol</code>, <code>Date</code>, <code>Open</code>, <code>High</code>, <code>Low</code>, <code>Close</code>, and <code>Volume</code> sit glued together for Row 1, then Row 2, then Row 3. To add up <code>Volume</code>, the hard drive still has to haul all seven columns off disk just to throw six of them away!
+      </p>
+
+      <p>
+        <strong>Analytic RDBMSs</strong> optimize specifically for bulk loads and heavy aggregate queries by using <strong>column-oriented storage</strong>, Massively Parallel Processing (MPP), or in-memory execution. Slide 13 gives you an early preview of <strong>DuckDB</strong> (which comes back as the star of Lecture 7): DuckDB stores data <strong>by column</strong> so <code>SUM(volume)</code> reads <em>only</em> the <code>volume</code> bytes from disk, runs <strong>in-process</strong> right inside your Python or C++ program with <strong>no separate database server</strong> to administer, parallelizes across multiple CPU cores on a single machine, and can query raw CSV, Parquet, or JSON files directly in place &mdash; for example, <code>SELECT symbol, SUM(volume) AS total_volume FROM read_csv('ohlcv.csv') GROUP BY symbol;</code> &mdash; without ever importing the file into a database table first.
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 3: HDFS, COMMODITY HARDWARE & HADOOP ECOSYSTEM                -->
+    <!-- ===================================================================== -->
+    <section id="chapter-3">
+      <h2>3. Inside Hadoop: Why Disks Die Every Day and Why We Move Code to Data</h2>
+
+      <p>
+        Now suppose your dataset really is too big for one laptop or one server &mdash; say, 500 terabytes of global order-book ticks and news archives. You cannot buy a single normal computer with a 500 TB hard drive and fast enough I/O channels to read it in reasonable time. Apache Hadoop's big idea was: instead of buying one exotic, multi-million-dollar supercomputer, wire together a cluster of hundreds of cheap, everyday servers (<strong>commodity hardware</strong>) so capacity scales out almost linearly as you plug in more boxes.
+      </p>
+
+      <p>
+        Of course, cheap hardware introduces an immediate crisis. Slide 18 walks through a classic back-of-the-envelope calculation: imagine your cluster uses <strong>1,000 commodity hard disks</strong> of 1 TB each. Even if an individual disk is fairly reliable &mdash; say, a Mean Time Between Failures (MTBF) or daily failure probability of 1 in 1,000 &mdash; across 1,000 spinning disks, <strong>at least one disk is dead at any given time</strong>. At scale, <em>hardware failure is the norm, not an exception</em>. If losing one drive ruined your file, your cluster would never finish a single job.
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1100 370" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="HDFS block replication and moving computation to DataNodes">
+          <!-- Incoming File -->
+          <rect x="25" y="45" width="150" height="255" rx="6" fill="#181a20" stroke="#8b92a6" stroke-width="1.8"/>
+          <text x="100" y="30" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#eceae4">Incoming Large File</text>
+          <text x="100" y="322" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#a8a59b">Write-Once, Read-Many</text>
+          <text x="100" y="338" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#a8a59b">(WORM Data)</text>
+
+          <rect x="40" y="60" width="120" height="40" rx="4" fill="#1c567d"/><text x="100" y="85" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Block 1</text>
+          <rect x="40" y="108" width="120" height="40" rx="4" fill="#1c567d"/><text x="100" y="133" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Block 2</text>
+          <rect x="40" y="156" width="120" height="40" rx="4" fill="#1c567d"/><text x="100" y="181" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Block 3</text>
+          <rect x="40" y="204" width="120" height="40" rx="4" fill="#1c567d"/><text x="100" y="229" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Block 4</text>
+          <rect x="40" y="252" width="120" height="40" rx="4" fill="#1c567d"/><text x="100" y="277" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Block 5</text>
+
+          <!-- Arrow -->
+          <line x1="185" y1="172" x2="265" y2="172" stroke="#8b92a6" stroke-width="3" marker-end="url(#arrow-dark)"/>
+          <text x="225" y="150" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700" fill="#d8d5cc">HDFS splits</text>
+          <text x="225" y="165" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700" fill="#d8d5cc">&amp; replicates</text>
+
+          <!-- NameNode Top Bar -->
+          <rect x="280" y="15" width="795" height="44" rx="6" fill="#2a2214" stroke="#c99f49" stroke-width="1.6"/>
+          <text x="677" y="42" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="700" fill="#f0c36d">HDFS NameNode (Metadata Directory: tracks which DataNodes hold replicas of Blocks 1&ndash;5 + monitors health)</text>
+
+          <!-- 5 Commodity DataNodes (matching Slides 16-17!) -->
+          <!-- Node 1 -->
+          <rect x="280" y="80" width="145" height="225" rx="6" fill="#1c1f26" stroke="#6e7588" stroke-width="1.6"/>
+          <text x="352" y="103" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#eceae4">DataNode 1</text>
+          <rect x="300" y="116" width="105" height="36" rx="4" fill="#1f6b40"/><text x="352" y="139" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">Block 2 [MR]</text>
+          <rect x="300" y="160" width="105" height="36" rx="4" fill="#1c567d"/><text x="352" y="183" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" fill="#ffffff">Block 4</text>
+          <rect x="300" y="204" width="105" height="36" rx="4" fill="#1c567d"/><text x="352" y="227" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" fill="#ffffff">Block 5</text>
+          <text x="352" y="272" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" font-weight="700" fill="#6fcf97">Computes Block 2</text>
+          <text x="352" y="287" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#a8a59b">locally on its CPU!</text>
+
+          <!-- Node 2 -->
+          <rect x="442" y="80" width="145" height="225" rx="6" fill="#1c1f26" stroke="#6e7588" stroke-width="1.6"/>
+          <text x="514" y="103" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#eceae4">DataNode 2</text>
+          <rect x="462" y="116" width="105" height="36" rx="4" fill="#1f6b40"/><text x="514" y="139" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">Block 1 [MR]</text>
+          <rect x="462" y="160" width="105" height="36" rx="4" fill="#1c567d"/><text x="514" y="183" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" fill="#ffffff">Block 2</text>
+          <rect x="462" y="204" width="105" height="36" rx="4" fill="#1c567d"/><text x="514" y="227" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" fill="#ffffff">Block 5</text>
+          <text x="514" y="272" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" font-weight="700" fill="#6fcf97">Computes Block 1</text>
+          <text x="514" y="287" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#a8a59b">locally on its CPU!</text>
+
+          <!-- Node 3 -->
+          <rect x="604" y="80" width="145" height="225" rx="6" fill="#1c1f26" stroke="#6e7588" stroke-width="1.6"/>
+          <text x="676" y="103" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#eceae4">DataNode 3</text>
+          <rect x="624" y="116" width="105" height="36" rx="4" fill="#1c567d"/><text x="676" y="139" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" fill="#ffffff">Block 1</text>
+          <rect x="624" y="160" width="105" height="36" rx="4" fill="#1c567d"/><text x="676" y="183" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" fill="#ffffff">Block 3</text>
+          <rect x="624" y="204" width="105" height="36" rx="4" fill="#1f6b40"/><text x="676" y="227" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">Block 4 [MR]</text>
+          <text x="676" y="272" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" font-weight="700" fill="#6fcf97">Computes Block 4</text>
+          <text x="676" y="287" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#a8a59b">locally on its CPU!</text>
+
+          <!-- Node 4 (Simulated Failure Warning!) -->
+          <rect x="766" y="80" width="145" height="225" rx="6" fill="#1c1f26" stroke="#6e7588" stroke-width="1.6"/>
+          <text x="838" y="103" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#eceae4">DataNode 4</text>
+          <rect x="786" y="116" width="105" height="36" rx="4" fill="#1c567d"/><text x="838" y="139" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" fill="#ffffff">Block 2</text>
+          <rect x="786" y="160" width="105" height="36" rx="4" fill="#1c567d"/><text x="838" y="183" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" fill="#ffffff">Block 3</text>
+          <rect x="786" y="204" width="105" height="36" rx="4" fill="#1f6b40"/><text x="838" y="227" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">Block 5 [MR]</text>
+          <text x="838" y="272" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" font-weight="700" fill="#6fcf97">Computes Block 5</text>
+          <text x="838" y="287" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#a8a59b">locally on its CPU!</text>
+
+          <!-- Node 5 -->
+          <rect x="928" y="80" width="145" height="225" rx="6" fill="#1c1f26" stroke="#6e7588" stroke-width="1.6"/>
+          <text x="1000" y="103" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#eceae4">DataNode 5</text>
+          <rect x="948" y="116" width="105" height="36" rx="4" fill="#1c567d"/><text x="1000" y="139" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" fill="#ffffff">Block 1</text>
+          <rect x="948" y="160" width="105" height="36" rx="4" fill="#1f6b40"/><text x="1000" y="183" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">Block 3 [MR]</text>
+          <rect x="948" y="204" width="105" height="36" rx="4" fill="#1c567d"/><text x="1000" y="227" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" fill="#ffffff">Block 4</text>
+          <text x="1000" y="272" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" font-weight="700" fill="#6fcf97">Computes Block 3</text>
+          <text x="1000" y="287" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#a8a59b">locally on its CPU!</text>
+
+          <!-- Bottom Banner -->
+          <rect x="280" y="318" width="795" height="38" rx="5" fill="#15281e" stroke="#4fa874" stroke-width="1.5"/>
+          <text x="677" y="342" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#6fcf97">Golden Principle: Every block exists 3 times (self-healing if a server dies), and green [MR] tasks run WHERE the block already lives!</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 2 &mdash; HDFS + MapReduce Locality (Slides 14&ndash;18):</strong> HDFS breaks large files into blocks and stores 3 replicas across DataNodes (with checksums). When a MapReduce job runs (green blocks), each DataNode processes one local block in parallel &mdash; <strong>bringing the computing to the data</strong> instead of clogging the network.
+        </div>
+      </figure>
+
+      <p>
+        Hadoop solves dying disks and slow networks together with two core components shown in Figure 2. The first is <strong>HDFS (Hadoop Distributed File System)</strong>, which is built for <strong>Write-Once, Read-Many (WORM)</strong> datasets &mdash; large historical files you load once and scan many times. When a big file enters HDFS, the system slices it into large blocks (Blocks 1 through 5 above) and copies each block onto three different <strong>DataNodes</strong>, attaching checksums to detect silent bit corruption while a central <strong>NameNode</strong> keeps track of where every block lives. If DataNode 2 suddenly loses power, nothing is lost: DataNodes 3 and 5 still hold healthy copies of Block 1, and HDFS automatically re-replicates Block 1 elsewhere to self-heal.
+      </p>
+
+      <p>
+        The second component is <strong>MapReduce</strong>, and its secret weapon is <strong>data locality ("bringing the computing to the data")</strong>. Think about how traditional client-server computing works: you pull gigabytes of data across a network cable to your CPU, crunch it, and throw most of it away. When your file is 50 terabytes, the network cable becomes an impossible bottleneck. Instead of shipping 50 TB of data to your 50 KB program, Hadoop ships your 50 KB program directly to the five DataNodes in Figure 2! DataNode 1 crunches Block 2 off its own local hard drive at the exact same moment DataNode 2 crunches Block 1, DataNode 3 crunches Block 4, DataNode 4 crunches Block 5, and DataNode 5 crunches Block 3. Five cheap machines just did the work in one-fifth the time without moving the raw file over the network at all.
+      </p>
+
+      <h3>Making Sense of the 9 Hadoop Ecosystem Tools (Slide 19)</h3>
+      <p>
+        Slide 19 throws an elephant surrounded by nine red boxes at you, which looks like random vocabulary soup until you group them by <em>what problem frustrated engineers next</em>:
+      </p>
+      <p>
+        First, writing raw Java or C++ MapReduce programs just to compute an average stock price took 200 lines of code. Analysts wanted SQL and scripting! So Facebook created <strong>Apache Hive</strong>, which gives Hadoop a <strong>SQL-like query language and a metadata repository</strong> (called the <em>metastore</em> &mdash; on Slide 31's Lab 2 diagram, PostgreSQL stores Hive's table definitions while HiveServer2 translates your SQL from DBeaver over ODBC/JDBC into MapReduce/HDFS scans, alongside YARN's ResourceManager and NodeManager). Meanwhile, Yahoo created <strong>Apache Pig</strong>, a high-level procedural scripting language for expressing multi-step data-analysis programs.
+      </p>
+      <p>
+        Second, remember that HDFS is strictly <em>Write-Once, Read-Many</em> batch files &mdash; you cannot jump into byte 40,000,000 of an HDFS file and update one customer's balance in real time. Whenever an application needs <strong>random, real-time read/write access</strong> on top of Hadoop ("the Hadoop database"), you use <strong>Apache HBase</strong>.
+      </p>
+      <p>
+        Third, how do you get corporate data into and out of HDFS? If your firm's data sits in a relational database like Oracle or MySQL, <strong>Sqoop</strong> ("SQL-to-Hadoop") integrates Hadoop with RDBMSs in both directions. If your data is a continuous firehose of server logs and event streams, <strong>Flume</strong> collects and aggregates that log/event data into HDFS.
+      </p>
+      <p>
+        Finally, four utilities keep the cluster civilized: <strong>Apache Zookeeper</strong> is the ultra-reliable distributed coordination service (making sure machines agree on locks, leaders, and configuration), <strong>Oozie</strong> is the server-based workflow engine that schedules chains of Hadoop jobs ("run Sqoop at midnight, then Hive at 12:15"), <strong>Hue</strong> gives users a friendly web-browser desktop interface to interact with Hadoop, and <strong>Apache Whirr</strong> is a library for spinning up Hadoop clusters in the cloud.
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 4: MAPREDUCE RETAUGHT FROM FIRST PRINCIPLES                   -->
+    <!-- ===================================================================== -->
+    <section id="chapter-4">
+      <h2>4. How MapReduce Actually Works (From C++ Threads to Google Clusters)</h2>
+
+      <p>
+        Here is why Slides 20 through 30 felt confusing when you read them: the deck starts by citing Jeffrey Dean and Sanjay Ghemawat's famous 2008 Google paper (which processed roughly 20,000 petabytes per day across thousands of servers), immediately swerves into UML class diagrams of a single-machine C++ <code>WordCounter</code> with mutex locks, and then jumps back into cluster diagrams with arrows crossing everywhere! Let's stitch that whole story into one clean progression so it makes 100% intuitive sense.
+      </p>
+
+      <p>
+        Start with the simplest problem in computer science: you have a big bag of words &mdash; say, <code>{web, weed, green, sun, moon, land, part, web, green, ...}</code> &mdash; and you want a final frequency table (<code>web: 2, green: 2, weed: 1, ...</code>). How do you speed that up when you have multiple CPU cores?
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1100 355" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Comparison of mutex-locked shared map versus lock-free per-thread maps in MapReduce">
+          <!-- Left Panel: Naive Multithreading with Shared Lock (Slide 23) -->
+          <rect x="15" y="15" width="510" height="325" rx="8" fill="#2e191b" stroke="#703538" stroke-width="1.8"/>
+          <text x="270" y="43" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#ef7d7d">BAD: Naive Multithreading (Slide 23 &mdash; Shared Map + Lock)</text>
+
+          <rect x="40" y="75" width="135" height="46" rx="5" fill="#222630" stroke="#6e7588" stroke-width="1.5"/>
+          <text x="107" y="103" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700">Thread 1 (Slice 1)</text>
+
+          <rect x="40" y="148" width="135" height="46" rx="5" fill="#222630" stroke="#6e7588" stroke-width="1.5"/>
+          <text x="107" y="176" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700">Thread 2 (Slice 2)</text>
+
+          <rect x="40" y="221" width="135" height="46" rx="5" fill="#222630" stroke="#6e7588" stroke-width="1.5"/>
+          <text x="107" y="249" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700">Thread 3 (Slice 3)</text>
+
+          <!-- Bottleneck Mutex -->
+          <rect x="225" y="130" width="110" height="82" rx="6" fill="#302615" stroke="#d96b6b" stroke-width="2"/>
+          <text x="280" y="162" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#ef7d7d">LOCK (mutex)</text>
+          <text x="280" y="182" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#d8d5cc">1 thread at a time!</text>
+          <text x="280" y="198" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#ef7d7d">Threads wait in line</text>
+
+          <line x1="175" y1="98" x2="225" y2="152" stroke="#d96b6b" stroke-width="2" marker-end="url(#arrow-red)"/>
+          <line x1="175" y1="171" x2="225" y2="171" stroke="#d96b6b" stroke-width="2" marker-end="url(#arrow-red)"/>
+          <line x1="175" y1="244" x2="225" y2="190" stroke="#d96b6b" stroke-width="2" marker-end="url(#arrow-red)"/>
+
+          <line x1="335" y1="171" x2="375" y2="171" stroke="#d96b6b" stroke-width="2" marker-end="url(#arrow-red)"/>
+
+          <!-- Single Shared Map -->
+          <rect x="380" y="95" width="125" height="152" rx="5" fill="#222630" stroke="#d96b6b" stroke-width="1.8"/>
+          <text x="442" y="120" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#ef7d7d">1 Shared</text>
+          <text x="442" y="137" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" font-weight="700">ResultTable</text>
+          <text x="442" y="165" text-anchor="middle" font-family="Consolas, monospace" font-size="11">web : 2</text>
+          <text x="442" y="185" text-anchor="middle" font-family="Consolas, monospace" font-size="11">green : 2</text>
+          <text x="442" y="205" text-anchor="middle" font-family="Consolas, monospace" font-size="11">sun : 1 ...</text>
+
+          <text x="270" y="315" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#ef7d7d">std::map crashes on simultaneous writes &mdash; so locking serializes every single word!</text>
+
+          <!-- Right Panel: Lock-Free Per-Thread Tables = MapReduce (Slide 24) -->
+          <rect x="545" y="15" width="540" height="325" rx="8" fill="#15281e" stroke="#346b4c" stroke-width="1.8"/>
+          <text x="815" y="43" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#6fcf97">GOOD: Lock-Free Per-Thread Maps = MapReduce! (Slide 24)</text>
+
+          <!-- Threads -> Private Maps -->
+          <rect x="565" y="75" width="120" height="46" rx="5" fill="#222630" stroke="#4fa874" stroke-width="1.5"/>
+          <text x="625" y="103" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700">Counter 1 [0..2]</text>
+          <line x1="685" y1="98" x2="725" y2="98" stroke="#4fa874" stroke-width="2" marker-end="url(#arrow-green)"/>
+          <rect x="730" y="72" width="145" height="52" rx="5" fill="#222630" stroke="#4fa874" stroke-width="1.6"/>
+          <text x="802" y="94" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" font-weight="700" fill="#6fcf97">ResultTables[0]</text>
+          <text x="802" y="112" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#a8a59b">Private! NO LOCK</text>
+
+          <rect x="565" y="148" width="120" height="46" rx="5" fill="#222630" stroke="#4fa874" stroke-width="1.5"/>
+          <text x="625" y="176" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700">Counter 2 [3..5]</text>
+          <line x1="685" y1="171" x2="725" y2="171" stroke="#4fa874" stroke-width="2" marker-end="url(#arrow-green)"/>
+          <rect x="730" y="145" width="145" height="52" rx="5" fill="#222630" stroke="#4fa874" stroke-width="1.6"/>
+          <text x="802" y="167" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" font-weight="700" fill="#6fcf97">ResultTables[1]</text>
+          <text x="802" y="185" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#a8a59b">Private! NO LOCK</text>
+
+          <rect x="565" y="221" width="120" height="46" rx="5" fill="#222630" stroke="#4fa874" stroke-width="1.5"/>
+          <text x="625" y="249" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700">Counter 3 [6..8]</text>
+          <line x1="685" y1="244" x2="725" y2="244" stroke="#4fa874" stroke-width="2" marker-end="url(#arrow-green)"/>
+          <rect x="730" y="218" width="145" height="52" rx="5" fill="#222630" stroke="#4fa874" stroke-width="1.6"/>
+          <text x="802" y="240" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" font-weight="700" fill="#6fcf97">ResultTables[2]</text>
+          <text x="802" y="258" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#a8a59b">Private! NO LOCK</text>
+
+          <!-- Merge into Final ResultTable -->
+          <line x1="875" y1="98" x2="935" y2="148" stroke="#8b92a6" stroke-width="1.8" marker-end="url(#arrow-dark)"/>
+          <line x1="875" y1="171" x2="935" y2="171" stroke="#8b92a6" stroke-width="1.8" marker-end="url(#arrow-dark)"/>
+          <line x1="875" y1="244" x2="935" y2="194" stroke="#8b92a6" stroke-width="1.8" marker-end="url(#arrow-dark)"/>
+
+          <rect x="940" y="108" width="128" height="126" rx="5" fill="#222630" stroke="#8b92a6" stroke-width="1.8"/>
+          <text x="1004" y="133" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#6fcf97">Reduce()</text>
+          <text x="1004" y="152" text-anchor="middle" font-family="Consolas, monospace" font-size="11" font-weight="700">ResultTable</text>
+          <text x="1004" y="175" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#c2bfb5">Sums matching</text>
+          <text x="1004" y="191" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#c2bfb5">keys after</text>
+          <text x="1004" y="207" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#6fcf97">.join()</text>
+
+          <text x="815" y="302" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#6fcf97">&lt;-- MAP PHASE (100% parallel, zero shared writes) --&gt;   &lt;-- REDUCE PHASE --&gt;</text>
+          <text x="815" y="320" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#eceae4">Each thread tallies onto its own private notepad; Reduce() adds the 3 short notepads together at the end.</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 3 &mdash; Why MapReduce Exists (Slides 22&ndash;24):</strong> On the left, three threads fight over a single <code>std::map</code>, forcing a mutex lock on every word. On the right, giving each worker its own private <code>ResultTables[i]</code> eliminates locking completely during parallel counting (<strong>Map</strong>), leaving one tiny merge at the end (<strong>Reduce</strong>).
+        </div>
+      </figure>
+
+      <p>
+        Look at Figure 3 &mdash; this single picture is the lightbulb moment for the whole lecture. Imagine hiring three interns to count words in a 900-page bond prospectus:
+      </p>
+      <p>
+        If you put <strong>one tally sheet</strong> (<code>ResultTable</code>) in the center of the desk and tell all three interns to update it at the same time (left side of Figure 3, Slide 23), disaster strikes. In C++, a <code>std::map</code> is an intricate balanced tree of pointers; if two threads insert keys into the same <code>std::map</code> simultaneously, pointers collide and the program crashes. To prevent crashes, you have to guard the tally sheet with a <strong>mutex lock</strong> ("only the person holding the talking stick may write a tally mark"). Now Intern 2 and Intern 3 spend most of the afternoon standing idle in line waiting for Intern 1 to put down the stick! You paid for three CPU cores and got the speed of one.
+      </p>
+      <p>
+        Now look at the right side of Figure 3 (Slide 24). Instead of one shared tally sheet, hand each intern their <strong>own private blank notepad</strong>: <code>ResultTables[0]</code>, <code>ResultTables[1]</code>, and <code>ResultTables[2]</code>. Intern 1 counts pages 1&ndash;300 onto Notepad 0; Intern 2 counts pages 301&ndash;600 onto Notepad 1; Intern 3 counts pages 601&ndash;900 onto Notepad 2. Because no two threads ever touch the same <code>std::map</code>, <strong>you need zero mutex locks</strong>! All three cores run flat-out in parallel. Once all three interns put their pencils down (in C++, <code>join()</code>), a second step collects those three short summary notepads and adds matching words together (<code>"web": 1 + 1 = 2</code>) into the final <code>ResultTable</code>.
+      </p>
+      <p>
+        Congratulations &mdash; you just invented <strong>MapReduce</strong>:
+      </p>
+      <p>
+        <strong>1. Map (<code>Input split &rarr; &lt;Key, Value&gt; pairs</code>):</strong> Distribute disjoint slices of the raw input across parallel workers. Each Mapper parses its local slice and emits intermediate <code>&lt;key, value&gt;</code> pairs (for instance, seeing the word <code>"Car"</code> and emitting <code>&lt;"Car", 1&gt;</code>). Notice <strong>Sample Final Question 5</strong> puts Slide 27's green-box diagram in front of you &mdash; showing <code>Data Collection: split 1 .. split n</code> feeding into parallel processors that output raw <code>&lt;key, value&gt;</code> tables where <code>"web", 1</code> and <code>"green", 1</code> still appear multiple times unmerged &mdash; and asks: <em>"Is this Map, Reduce, or both?"</em> Because the input was split across processors and converted into raw <code>&lt;key, value&gt;</code> pairs without combining duplicate keys yet, <strong>it is strictly a Map operation</strong>!
+      </p>
+      <p>
+        <strong>2. Shuffle (and optional Combiner):</strong> When you scale from 3 threads on one laptop to 500 servers in a Hadoop cluster, you usually have <em>multiple</em> Reducer machines too (say, Reducer 0 handles words A&ndash;G, Reducer 1 handles H&ndash;P, Reducer 2 handles Q&ndash;Z, writing output files <code>part0</code>, <code>part1</code>, <code>part2</code> as on Slide 29). Between Mapping and Reducing, the framework performs <strong>Shuffling</strong>: it routes every <code>&lt;key, value&gt;</code> pair across the network so that <em>all occurrences of the exact same key from every Mapper land together in the same Reducer</em>. (And as an optimization shown on Slide 29, Hadoop lets you run a local <strong>Combiner</strong> right after each Mapper &mdash; basically doing what <code>ResultTables[i]</code> did in C++ by pre-summing <code>&lt;"Car", 1&gt;, &lt;"Car", 1&gt;</code> into <code>&lt;"Car", 2&gt;</code> on that machine <em>before</em> sending it over the network wire!)
+      </p>
+      <p>
+        <strong>3. Reduce (<code>&lt;Key, list of Values&gt; &rarr; &lt;Key, Final Result&gt;</code>):</strong> Each Reducer receives one group of identical keys (like <code>Car: [1, 1, 1]</code>) and collapses them into a single summary answer (<code>Car: 3</code>). Because the MapReduce runtime automatically handles splitting, scheduling tasks onto local DataNodes, shuffling keys across the network, and restarting failed machines, the programmer only ever has to write two clean functions: <code>map()</code> and <code>reduce()</code>.
+      </p>
+
+      <!-- ILLUSTRATION 4: THE 6-COLUMN MASTER DIAGRAM (WORD COUNT + FINAL Q6) -->
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1140 530" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Six-stage MapReduce pipeline comparing Word Count and Sample Final Q6 Financial Earnings Event Study">
+          <!-- Column Headers -->
+          <rect x="15" y="12" width="1110" height="34" rx="4" fill="#2b303c"/>
+          <text x="85" y="34" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#ffffff">1. INPUT</text>
+          <text x="245" y="34" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#ffffff">2. SPLITTING</text>
+          <text x="455" y="34" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#ffffff">3. MAPPING</text>
+          <text x="695" y="34" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#ffffff">4. SHUFFLING</text>
+          <text x="885" y="34" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#ffffff">5. REDUCING</text>
+          <text x="1045" y="34" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#ffffff">6. FINAL RESULT</text>
+
+          <!-- TOP BAND: Slide 30 Word Count -->
+          <text x="20" y="70" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="700" fill="#5fb3e4">A. Classic Word Count (Slide 30) &mdash; Key = word, Value = count</text>
+
+          <!-- Input -->
+          <rect x="20" y="112" width="130" height="75" rx="5" fill="#162634" stroke="#4d99c7" stroke-width="1.5"/>
+          <text x="85" y="136" text-anchor="middle" font-family="Consolas, monospace" font-size="11">Deer Bear River</text>
+          <text x="85" y="153" text-anchor="middle" font-family="Consolas, monospace" font-size="11">Car Car River</text>
+          <text x="85" y="170" text-anchor="middle" font-family="Consolas, monospace" font-size="11">Deer Car Bear</text>
+
+          <!-- Splitting -->
+          <rect x="180" y="84" width="130" height="32" rx="4" fill="#222630" stroke="#4d99c7"/><text x="245" y="104" text-anchor="middle" font-family="Consolas, monospace" font-size="11">Deer Bear River</text>
+          <rect x="180" y="133" width="130" height="32" rx="4" fill="#222630" stroke="#4d99c7"/><text x="245" y="153" text-anchor="middle" font-family="Consolas, monospace" font-size="11">Car Car River</text>
+          <rect x="180" y="182" width="130" height="32" rx="4" fill="#222630" stroke="#4d99c7"/><text x="245" y="202" text-anchor="middle" font-family="Consolas, monospace" font-size="11">Deer Car Bear</text>
+
+          <line x1="150" y1="135" x2="180" y2="100" stroke="#6e7588" stroke-width="1.4" marker-end="url(#arrow-dark)"/>
+          <line x1="150" y1="149" x2="180" y2="149" stroke="#6e7588" stroke-width="1.4" marker-end="url(#arrow-dark)"/>
+          <line x1="150" y1="165" x2="180" y2="198" stroke="#6e7588" stroke-width="1.4" marker-end="url(#arrow-dark)"/>
+
+          <!-- Mapping -->
+          <rect x="355" y="80" width="195" height="40" rx="4" fill="#162634" stroke="#4d99c7"/>
+          <text x="452" y="104" text-anchor="middle" font-family="Consolas, monospace" font-size="11">(Deer,1) (Bear,1) (River,1)</text>
+          <rect x="355" y="129" width="195" height="40" rx="4" fill="#162634" stroke="#4d99c7"/>
+          <text x="452" y="153" text-anchor="middle" font-family="Consolas, monospace" font-size="11">(Car,1) (Car,1) (River,1)</text>
+          <rect x="355" y="178" width="195" height="40" rx="4" fill="#162634" stroke="#4d99c7"/>
+          <text x="452" y="202" text-anchor="middle" font-family="Consolas, monospace" font-size="11">(Deer,1) (Car,1) (Bear,1)</text>
+
+          <line x1="310" y1="100" x2="355" y2="100" stroke="#6e7588" stroke-width="1.4" marker-end="url(#arrow-dark)"/>
+          <line x1="310" y1="149" x2="355" y2="149" stroke="#6e7588" stroke-width="1.4" marker-end="url(#arrow-dark)"/>
+          <line x1="310" y1="198" x2="355" y2="198" stroke="#6e7588" stroke-width="1.4" marker-end="url(#arrow-dark)"/>
+
+          <!-- Shuffling -->
+          <rect x="620" y="76" width="150" height="30" rx="4" fill="#222630" stroke="#4d99c7"/><text x="695" y="95" text-anchor="middle" font-family="Consolas, monospace" font-size="11">Bear: [1, 1]</text>
+          <rect x="620" y="114" width="150" height="30" rx="4" fill="#222630" stroke="#4d99c7"/><text x="695" y="133" text-anchor="middle" font-family="Consolas, monospace" font-size="11">Car:  [1, 1, 1]</text>
+          <rect x="620" y="152" width="150" height="30" rx="4" fill="#222630" stroke="#4d99c7"/><text x="695" y="171" text-anchor="middle" font-family="Consolas, monospace" font-size="11">Deer: [1, 1]</text>
+          <rect x="620" y="190" width="150" height="30" rx="4" fill="#222630" stroke="#4d99c7"/><text x="695" y="209" text-anchor="middle" font-family="Consolas, monospace" font-size="11">River:[1, 1]</text>
+
+          <!-- Crossing Shuffle Wires -->
+          <line x1="550" y1="95" x2="620" y2="91" stroke="#7e8599" stroke-width="1.2" marker-end="url(#arrow-dark)"/>
+          <line x1="550" y1="100" x2="620" y2="165" stroke="#7e8599" stroke-width="1.2" marker-end="url(#arrow-dark)"/>
+          <line x1="550" y1="105" x2="620" y2="202" stroke="#7e8599" stroke-width="1.2" marker-end="url(#arrow-dark)"/>
+          <line x1="550" y1="145" x2="620" y2="129" stroke="#7e8599" stroke-width="1.2" marker-end="url(#arrow-dark)"/>
+          <line x1="550" y1="154" x2="620" y2="205" stroke="#7e8599" stroke-width="1.2" marker-end="url(#arrow-dark)"/>
+          <line x1="550" y1="192" x2="620" y2="94" stroke="#7e8599" stroke-width="1.2" marker-end="url(#arrow-dark)"/>
+          <line x1="550" y1="198" x2="620" y2="132" stroke="#7e8599" stroke-width="1.2" marker-end="url(#arrow-dark)"/>
+          <line x1="550" y1="204" x2="620" y2="169" stroke="#7e8599" stroke-width="1.2" marker-end="url(#arrow-dark)"/>
+
+          <!-- Reducing -->
+          <rect x="825" y="76" width="120" height="30" rx="4" fill="#162634" stroke="#4d99c7"/><text x="885" y="95" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" font-weight="700">Bear, 2</text>
+          <rect x="825" y="114" width="120" height="30" rx="4" fill="#162634" stroke="#4d99c7"/><text x="885" y="133" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" font-weight="700">Car, 3</text>
+          <rect x="825" y="152" width="120" height="30" rx="4" fill="#162634" stroke="#4d99c7"/><text x="885" y="171" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" font-weight="700">Deer, 2</text>
+          <rect x="825" y="190" width="120" height="30" rx="4" fill="#162634" stroke="#4d99c7"/><text x="885" y="209" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" font-weight="700">River, 2</text>
+
+          <line x1="770" y1="91" x2="825" y2="91" stroke="#6e7588" stroke-width="1.4" marker-end="url(#arrow-dark)"/>
+          <line x1="770" y1="129" x2="825" y2="129" stroke="#6e7588" stroke-width="1.4" marker-end="url(#arrow-dark)"/>
+          <line x1="770" y1="167" x2="825" y2="167" stroke="#6e7588" stroke-width="1.4" marker-end="url(#arrow-dark)"/>
+          <line x1="770" y1="205" x2="825" y2="205" stroke="#6e7588" stroke-width="1.4" marker-end="url(#arrow-dark)"/>
+
+          <!-- Final Result -->
+          <rect x="980" y="98" width="135" height="98" rx="5" fill="#162634" stroke="#4d99c7" stroke-width="1.6"/>
+          <text x="1047" y="122" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5">Bear:  2</text>
+          <text x="1047" y="141" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5">Car:   3</text>
+          <text x="1047" y="160" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5">Deer:  2</text>
+          <text x="1047" y="179" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5">River: 2</text>
+
+          <line x1="945" y1="91" x2="980" y2="125" stroke="#6e7588" stroke-width="1.4" marker-end="url(#arrow-dark)"/>
+          <line x1="945" y1="129" x2="980" y2="140" stroke="#6e7588" stroke-width="1.4" marker-end="url(#arrow-dark)"/>
+          <line x1="945" y1="167" x2="980" y2="155" stroke="#6e7588" stroke-width="1.4" marker-end="url(#arrow-dark)"/>
+          <line x1="945" y1="205" x2="980" y2="170" stroke="#6e7588" stroke-width="1.4" marker-end="url(#arrow-dark)"/>
+
+          <!-- Divider -->
+          <line x1="15" y1="248" x2="1125" y2="248" stroke="#3a3f4d" stroke-width="1.5" stroke-dasharray="6,5"/>
+
+          <!-- BOTTOM BAND: Sample Final Q6 Earnings Impact Study -->
+          <text x="20" y="278" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="700" fill="#ef7d7d">B. Sample Final Exam Q6 (120-Stock Earnings Impact Event Study) &mdash; Exact Same 6 Boxes! Key = {Beat, Meet, Miss}, Value = Stock AR Vector</text>
+
+          <!-- Input -->
+          <rect x="20" y="335" width="130" height="92" rx="5" fill="#2b191c" stroke="#d96b6b" stroke-width="1.6"/>
+          <text x="85" y="365" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700">120 Stocks + SPY</text>
+          <text x="85" y="384" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#c2bfb5">+ Est. EPS &amp;</text>
+          <text x="85" y="400" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#c2bfb5">Actual Earnings</text>
+
+          <!-- Splitting -->
+          <rect x="180" y="302" width="130" height="40" rx="4" fill="#222630" stroke="#d96b6b"/><text x="245" y="326" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="600">Group 1 (40 stocks)</text>
+          <rect x="180" y="361" width="130" height="40" rx="4" fill="#222630" stroke="#d96b6b"/><text x="245" y="385" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="600">Group 2 (40 stocks)</text>
+          <rect x="180" y="420" width="130" height="40" rx="4" fill="#222630" stroke="#d96b6b"/><text x="245" y="444" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="600">Group 3 (40 stocks)</text>
+
+          <line x1="150" y1="360" x2="180" y2="322" stroke="#d96b6b" stroke-width="1.5" marker-end="url(#arrow-red)"/>
+          <line x1="150" y1="381" x2="180" y2="381" stroke="#d96b6b" stroke-width="1.5" marker-end="url(#arrow-red)"/>
+          <line x1="150" y1="402" x2="180" y2="440" stroke="#d96b6b" stroke-width="1.5" marker-end="url(#arrow-red)"/>
+
+          <!-- Mapping -->
+          <rect x="345" y="294" width="220" height="54" rx="4" fill="#2b191c" stroke="#d96b6b"/>
+          <text x="455" y="316" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700">libcurl 61 prices &rarr; calc AR</text>
+          <text x="455" y="335" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#c2bfb5">Tag EPS key: &lt;Beat|Meet|Miss, AR&gt;</text>
+
+          <rect x="345" y="355" width="220" height="54" rx="4" fill="#2b191c" stroke="#d96b6b"/>
+          <text x="455" y="377" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700">libcurl 61 prices &rarr; calc AR</text>
+          <text x="455" y="396" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#c2bfb5">Tag EPS key: &lt;Beat|Meet|Miss, AR&gt;</text>
+
+          <rect x="345" y="416" width="220" height="54" rx="4" fill="#2b191c" stroke="#d96b6b"/>
+          <text x="455" y="438" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700">libcurl 61 prices &rarr; calc AR</text>
+          <text x="455" y="457" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#c2bfb5">Tag EPS key: &lt;Beat|Meet|Miss, AR&gt;</text>
+
+          <line x1="310" y1="322" x2="345" y2="322" stroke="#d96b6b" stroke-width="1.5" marker-end="url(#arrow-red)"/>
+          <line x1="310" y1="381" x2="345" y2="381" stroke="#d96b6b" stroke-width="1.5" marker-end="url(#arrow-red)"/>
+          <line x1="310" y1="440" x2="345" y2="440" stroke="#d96b6b" stroke-width="1.5" marker-end="url(#arrow-red)"/>
+
+          <!-- Shuffling -->
+          <rect x="625" y="302" width="140" height="42" rx="4" fill="#222630" stroke="#d96b6b" stroke-width="1.6"/>
+          <text x="695" y="327" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#6fcf97">All "Beat" ARs</text>
+
+          <rect x="625" y="360" width="140" height="42" rx="4" fill="#222630" stroke="#d96b6b" stroke-width="1.6"/>
+          <text x="695" y="385" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#f0c36d">All "Meet" ARs</text>
+
+          <rect x="625" y="418" width="140" height="42" rx="4" fill="#222630" stroke="#d96b6b" stroke-width="1.6"/>
+          <text x="695" y="443" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#ef7d7d">All "Miss" ARs</text>
+
+          <!-- Crossing Shuffle Wires for Q6 -->
+          <line x1="565" y1="315" x2="625" y2="320" stroke="#7e8599" stroke-width="1.3" marker-end="url(#arrow-dark)"/>
+          <line x1="565" y1="322" x2="625" y2="378" stroke="#7e8599" stroke-width="1.3" marker-end="url(#arrow-dark)"/>
+          <line x1="565" y1="330" x2="625" y2="435" stroke="#7e8599" stroke-width="1.3" marker-end="url(#arrow-dark)"/>
+
+          <line x1="565" y1="374" x2="625" y2="325" stroke="#7e8599" stroke-width="1.3" marker-end="url(#arrow-dark)"/>
+          <line x1="565" y1="382" x2="625" y2="382" stroke="#7e8599" stroke-width="1.3" marker-end="url(#arrow-dark)"/>
+          <line x1="565" y1="390" x2="625" y2="439" stroke="#7e8599" stroke-width="1.3" marker-end="url(#arrow-dark)"/>
+
+          <line x1="565" y1="432" x2="625" y2="330" stroke="#7e8599" stroke-width="1.3" marker-end="url(#arrow-dark)"/>
+          <line x1="565" y1="440" x2="625" y2="386" stroke="#7e8599" stroke-width="1.3" marker-end="url(#arrow-dark)"/>
+          <line x1="565" y1="448" x2="625" y2="443" stroke="#7e8599" stroke-width="1.3" marker-end="url(#arrow-dark)"/>
+
+          <!-- Reducing -->
+          <rect x="815" y="302" width="140" height="42" rx="4" fill="#2b191c" stroke="#d96b6b"/>
+          <text x="885" y="327" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700">Beat AAR &amp; CAAR</text>
+          <rect x="815" y="360" width="140" height="42" rx="4" fill="#2b191c" stroke="#d96b6b"/>
+          <text x="885" y="385" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700">Meet AAR &amp; CAAR</text>
+          <rect x="815" y="418" width="140" height="42" rx="4" fill="#2b191c" stroke="#d96b6b"/>
+          <text x="885" y="443" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700">Miss AAR &amp; CAAR</text>
+
+          <line x1="765" y1="323" x2="815" y2="323" stroke="#d96b6b" stroke-width="1.5" marker-end="url(#arrow-red)"/>
+          <line x1="765" y1="381" x2="815" y2="381" stroke="#d96b6b" stroke-width="1.5" marker-end="url(#arrow-red)"/>
+          <line x1="765" y1="439" x2="815" y2="439" stroke="#d96b6b" stroke-width="1.5" marker-end="url(#arrow-red)"/>
+
+          <!-- Final Result -->
+          <rect x="985" y="335" width="130" height="92" rx="5" fill="#15281e" stroke="#4fa874" stroke-width="1.8"/>
+          <text x="1050" y="368" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#6fcf97">3-Curve CAAR</text>
+          <text x="1050" y="386" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#6fcf97">Plot / Graph</text>
+          <text x="1050" y="405" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#c2bfb5">(gnuplot / Excel)</text>
+
+          <line x1="955" y1="323" x2="985" y2="362" stroke="#4fa874" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+          <line x1="955" y1="381" x2="985" y2="381" stroke="#4fa874" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+          <line x1="955" y1="439" x2="985" y2="400" stroke="#4fa874" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 4 &mdash; How Any Financial Problem Plugs Into the 6 MapReduce Columns (Slide 30 &amp; Sample Final Q6):</strong> Ask yourself one question: <em>"What can I compute on each stock/chunk completely independently, and what group key am I averaging over at the end?"</em> Independent per-item work belongs in <strong>Mapping</strong>; grouping by label is <strong>Shuffling</strong>; group-wide averaging is <strong>Reducing</strong>.
+        </div>
+      </figure>
+
+      <p>
+        Study Figure 4 for thirty seconds, because <strong>Sample Final Question 6</strong> literally gives you the top diagram (Deer/Bear/Car/River) and asks you to draw the bottom diagram for an earnings event-study project! Once you see the pattern, you can draw <em>any</em> MapReduce diagram on the final exam without memorizing anything:
+      </p>
+      <p>
+        Ask yourself: <em>what work happens per individual stock, and what work combines stocks within a group?</em> Fetching 61 daily adjusted-close prices via <code>libcurl</code>, subtracting SPY's daily return to get one stock's 60-day Abnormal Return (<em>AR</em>) series, and comparing that stock's actual earnings against its consensus EPS estimate to decide whether it is a <code>"Beat"</code>, <code>"Meet"</code>, or <code>"Miss"</code> can all be done <strong>one stock at a time in total isolation</strong>. Therefore, you split the 120 stocks into parallel batches (<code>Group 1</code>, <code>Group 2</code>, <code>Group 3</code>), and your <strong>Mappers</strong> fetch the prices, compute per-stock <em>AR</em>, and emit <code>&lt;"Beat", stock_AR_series&gt;</code> (or <code>"Meet"</code> or <code>"Miss"</code>). Because Batch 1 contains a random mix of Beat, Meet, and Miss companies, <strong>Shuffling</strong> crosses the wires to gather all Beat stocks into one bucket, all Meet stocks into a second bucket, and all Miss stocks into a third bucket. Then three <strong>Reducers</strong> average the abnormal returns inside each bucket to get <strong>AAR</strong> (Average Abnormal Return) and accumulate them over time into <strong>CAAR</strong> (Cumulative Average Abnormal Return), handing the three finished curves to <code>gnuplot</code> or Excel for the <strong>Final Result</strong> graph!
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 5: WALKING THROUGH THE ENTIRE C++ PROGRAM LINE BY LINE        -->
+    <!-- ===================================================================== -->
+    <section id="chapter-5">
+      <h2>5. Reading the Complete C++ MapReduce Program From Top to Bottom</h2>
+
+      <p>
+        Now let's bridge the concept in Figure 3 directly to actual C++ code. Earlier, you only saw isolated snippets in the slides and a blank box on the sample final. That's backwards &mdash; nobody understands multithreaded C++ by staring at fragments out of context. Below is the <strong>entire, complete C++ program</strong> from the course (and Sample Final Question 9), laid out in one piece so nothing is hidden from you. Read through it lightly once just to see its five parts, and then we will walk through every single block together in the exact order the computer executes it.
+      </p>
+
+<pre><code>#include &lt;iostream&gt;
+#include &lt;thread&gt;
+#include &lt;string&gt;
+#include &lt;map&gt;
+#include &lt;vector&gt;
+#include &lt;sstream&gt;
+using namespace std;
+
+// --- PART A: Shared Global Data ---
+string DataCollection = "web,wed,green,sun,moon,land,part,web,green";
+vector&lt;string&gt; WordList;
+map&lt;string, int&gt; ResultTable;
+const int input_size = 9;
+const int no_of_threads = 3;
+
+// --- PART B: Worker 1 (Splits the raw string into WordList) ---
+class Parser {
+public:
+    void operator()(char delimiter) {
+        string word;
+        istringstream wordStream(DataCollection);
+        while (getline(wordStream, word, delimiter))
+            WordList.push_back(word);
+    }
+};
+
+// --- PART C: Worker 2 (Counts one slice of WordList into ONE private map) ---
+class Counter {
+public:
+    void operator()(map&lt;string, int&gt; *pResultTable, int start) {
+        while (WordList.size() != input_size);   // wait until Parser finishes all 9 words
+        for (int i = start; i &lt; start + input_size / no_of_threads; i++) {
+            int count = (*pResultTable)[string(WordList[i])];
+            count = count + 1;
+            (*pResultTable)[string(WordList[i])] = count;
+        }
+    }
+};
+
+// --- PART D: Coordinator Class (Owns the 3 private maps, runs Map and Reduce) ---
+class WordCounter {
+private:
+    map&lt;string, int&gt; ResultTables[no_of_threads];   // 3 separate private maps!
+public:
+    void Map() {
+        thread parser(Parser(), ',');
+        thread counter1(Counter(), &amp;ResultTables[0], 0);
+        thread counter2(Counter(), &amp;ResultTables[1], 3);
+        thread counter3(Counter(), &amp;ResultTables[2], 6);
+
+        parser.join();
+        counter1.join();
+        counter2.join();
+        counter3.join();
+    }
+
+    void Reduce() {
+        for (int i = 0; i &lt; no_of_threads; i++) {
+            for (map&lt;string, int&gt;::iterator itr = ResultTables[i].begin();
+                 itr != ResultTables[i].end(); itr++) {
+                ResultTable[itr-&gt;first] += itr-&gt;second;
+            }
+        }
+    }
+};
+
+// --- PART E: Entry Point ---
+int main() {
+    WordCounter wordcounter;
+    wordcounter.Map();
+    wordcounter.Reduce();
+
+    for (map&lt;string, int&gt;::iterator itr = ResultTable.begin(); itr != ResultTable.end(); itr++)
+        cout &lt;&lt; itr-&gt;first &lt;&lt; "    " &lt;&lt; itr-&gt;second &lt;&lt; endl;
+    return 0;
+}</code></pre>
+
+      <p>
+        Let's trace what actually happens in your computer's memory from the moment you run this program.
+      </p>
+
+      <h3>Step 1: The Shared Global Workspace (Part A) &amp; Starting <code>main()</code> (Part E)</h3>
+      <p>
+        Before <code>main()</code> even starts, C++ sets up three global variables that every function and thread can see. First is <code>DataCollection</code>, which right now is just one long string with commas separating nine words: <code>"web,wed,green,sun,moon,land,part,web,green"</code>. Why can't three threads jump straight into <code>DataCollection</code> at equal character positions? Because words have different lengths! Jumping to character 14 might drop you right into the middle of the word <code>"gr|een"</code>.
+      </p>
+      <p>
+        That is why the second global variable, <code>vector&lt;string&gt; WordList</code>, exists. A <code>vector</code> is simply a resizable array of slots (<code>WordList[0]</code>, <code>WordList[1]</code>, ..., <code>WordList[8]</code>). Once the raw text is chopped into cleanly separated words inside <code>WordList</code>, Thread 1 can grab slots <code>0, 1, 2</code>, Thread 2 can grab slots <code>3, 4, 5</code>, and Thread 3 can grab slots <code>6, 7, 8</code> instantly without ever slicing a word in half. The third global variable, <code>map&lt;string, int&gt; ResultTable</code>, starts completely empty; at the very end of the program, it will hold our final master dictionary (like <code>"green" &rarr; 2</code>, <code>"web" &rarr; 2</code>), automatically kept in alphabetical order because C++'s <code>std::map</code> sorts keys alphabetically as you insert them.
+      </p>
+      <p>
+        Next, execution enters <code>main()</code> and runs <code>WordCounter wordcounter;</code>. Look inside <code>class WordCounter</code> (Part D) at its single private variable: <code>map&lt;string, int&gt; ResultTables[no_of_threads];</code>. Because <code>no_of_threads</code> is <code>3</code>, constructing <code>wordcounter</code> creates an array of <strong>three brand-new, completely separate empty dictionaries</strong> in memory: <code>ResultTables[0]</code>, <code>ResultTables[1]</code>, and <code>ResultTables[2]</code>. Those are the three private notepads from our intern story in Section 4!
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1120 430" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Step-by-step memory and thread execution timeline of WordCounter in C++">
+          <!-- Timeline Header -->
+          <text x="25" y="30" font-family="Segoe UI, sans-serif" font-size="15.5" font-weight="700" fill="#5fb3e4">Inside WordCounter: Exact Memory Flow &amp; Thread Timeline From main() to cout</text>
+
+          <!-- Step 1: Parser builds WordList -->
+          <rect x="20" y="52" width="235" height="315" rx="6" fill="#181a20" stroke="#4d99c7" stroke-width="1.6"/>
+          <text x="137" y="76" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#5fb3e4">1. Parser Thread Fills WordList</text>
+          <text x="137" y="95" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#a8a59b">thread parser(Parser(), ',');</text>
+
+          <!-- 9 slots of WordList -->
+          <rect x="42" y="110" width="190" height="24" rx="3" fill="#162634" stroke="#4d99c7"/><text x="137" y="126" text-anchor="middle" font-family="Consolas, monospace" font-size="11">WordList[0] = "web"</text>
+          <rect x="42" y="137" width="190" height="24" rx="3" fill="#162634" stroke="#4d99c7"/><text x="137" y="153" text-anchor="middle" font-family="Consolas, monospace" font-size="11">WordList[1] = "wed"</text>
+          <rect x="42" y="164" width="190" height="24" rx="3" fill="#162634" stroke="#4d99c7"/><text x="137" y="180" text-anchor="middle" font-family="Consolas, monospace" font-size="11">WordList[2] = "green"</text>
+
+          <rect x="42" y="196" width="190" height="24" rx="3" fill="#2a2214" stroke="#c99f49"/><text x="137" y="212" text-anchor="middle" font-family="Consolas, monospace" font-size="11">WordList[3] = "sun"</text>
+          <rect x="42" y="223" width="190" height="24" rx="3" fill="#2a2214" stroke="#c99f49"/><text x="137" y="239" text-anchor="middle" font-family="Consolas, monospace" font-size="11">WordList[4] = "moon"</text>
+          <rect x="42" y="250" width="190" height="24" rx="3" fill="#2a2214" stroke="#c99f49"/><text x="137" y="266" text-anchor="middle" font-family="Consolas, monospace" font-size="11">WordList[5] = "land"</text>
+
+          <rect x="42" y="282" width="190" height="24" rx="3" fill="#15281e" stroke="#4fa874"/><text x="137" y="298" text-anchor="middle" font-family="Consolas, monospace" font-size="11">WordList[6] = "part"</text>
+          <rect x="42" y="309" width="190" height="24" rx="3" fill="#15281e" stroke="#4fa874"/><text x="137" y="325" text-anchor="middle" font-family="Consolas, monospace" font-size="11">WordList[7] = "web"</text>
+          <rect x="42" y="336" width="190" height="24" rx="3" fill="#15281e" stroke="#4fa874"/><text x="137" y="352" text-anchor="middle" font-family="Consolas, monospace" font-size="11">WordList[8] = "green"</text>
+
+          <!-- Step 2: 3 Counter Threads -->
+          <rect x="290" y="52" width="420" height="315" rx="6" fill="#181a20" stroke="#4fa874" stroke-width="1.6"/>
+          <text x="500" y="76" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#6fcf97">2. Three Counter Threads Write via Pointers (No Locks!)</text>
+          <text x="500" y="95" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#a8a59b">Each thread receives start index + address &amp;ResultTables[i]</text>
+
+          <!-- Counter 1 -->
+          <rect x="308" y="114" width="185" height="68" rx="5" fill="#222630" stroke="#4d99c7"/>
+          <text x="400" y="135" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" font-weight="700" fill="#5fb3e4">counter1 (start = 0)</text>
+          <text x="400" y="153" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#d8d5cc">loops i = 0, 1, 2</text>
+          <text x="400" y="170" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#a8a59b">pResultTable = &amp;ResultTables[0]</text>
+
+          <line x1="493" y1="148" x2="533" y2="148" stroke="#4d99c7" stroke-width="2" marker-end="url(#arrow-dark)"/>
+
+          <rect x="538" y="110" width="155" height="76" rx="5" fill="#162634" stroke="#4d99c7"/>
+          <text x="615" y="130" text-anchor="middle" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#5fb3e4">ResultTables[0]</text>
+          <text x="615" y="148" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5">"green" : 1</text>
+          <text x="615" y="163" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5">"web"   : 1</text>
+          <text x="615" y="178" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5">"wed"   : 1</text>
+
+          <!-- Counter 2 -->
+          <rect x="308" y="199" width="185" height="68" rx="5" fill="#222630" stroke="#c99f49"/>
+          <text x="400" y="220" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" font-weight="700" fill="#f0c36d">counter2 (start = 3)</text>
+          <text x="400" y="238" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#d8d5cc">loops i = 3, 4, 5</text>
+          <text x="400" y="255" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#a8a59b">pResultTable = &amp;ResultTables[1]</text>
+
+          <line x1="493" y1="233" x2="533" y2="233" stroke="#c99f49" stroke-width="2" marker-end="url(#arrow-dark)"/>
+
+          <rect x="538" y="195" width="155" height="76" rx="5" fill="#2a2214" stroke="#c99f49"/>
+          <text x="615" y="215" text-anchor="middle" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#f0c36d">ResultTables[1]</text>
+          <text x="615" y="233" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5">"land"  : 1</text>
+          <text x="615" y="248" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5">"moon"  : 1</text>
+          <text x="615" y="263" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5">"sun"   : 1</text>
+
+          <!-- Counter 3 -->
+          <rect x="308" y="284" width="185" height="68" rx="5" fill="#222630" stroke="#4fa874"/>
+          <text x="400" y="305" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" font-weight="700" fill="#6fcf97">counter3 (start = 6)</text>
+          <text x="400" y="323" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#d8d5cc">loops i = 6, 7, 8</text>
+          <text x="400" y="340" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#a8a59b">pResultTable = &amp;ResultTables[2]</text>
+
+          <line x1="493" y1="318" x2="533" y2="318" stroke="#4fa874" stroke-width="2" marker-end="url(#arrow-dark)"/>
+
+          <rect x="538" y="280" width="155" height="76" rx="5" fill="#15281e" stroke="#4fa874"/>
+          <text x="615" y="300" text-anchor="middle" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#6fcf97">ResultTables[2]</text>
+          <text x="615" y="318" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5">"green" : 1</text>
+          <text x="615" y="333" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5">"part"  : 1</text>
+          <text x="615" y="348" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5">"web"   : 1</text>
+
+          <!-- Slice arrows from WordList to Counters -->
+          <line x1="232" y1="148" x2="308" y2="148" stroke="#4d99c7" stroke-width="1.8" marker-end="url(#arrow-dark)"/>
+          <line x1="232" y1="233" x2="308" y2="233" stroke="#c99f49" stroke-width="1.8" marker-end="url(#arrow-dark)"/>
+          <line x1="232" y1="318" x2="308" y2="318" stroke="#4fa874" stroke-width="1.8" marker-end="url(#arrow-dark)"/>
+
+          <!-- Barrier Wall: .join() -->
+          <rect x="735" y="52" width="44" height="315" rx="4" fill="#2e191b" stroke="#d96b6b" stroke-width="2"/>
+          <text x="757" y="210" text-anchor="middle" transform="rotate(-90 757 210)" font-family="Consolas, monospace" font-size="12.5" font-weight="700" fill="#ef7d7d">BARRIER: .join() all 4 threads!</text>
+
+          <!-- Step 3: Reduce() merges into ResultTable -->
+          <rect x="805" y="52" width="295" height="315" rx="6" fill="#181a20" stroke="#8b92a6" stroke-width="1.6"/>
+          <text x="952" y="76" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#eceae4">3. Reduce() Merges All 3 Maps</text>
+          <text x="952" y="96" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#6fcf97">ResultTable[itr-&gt;first] += itr-&gt;second;</text>
+
+          <rect x="845" y="114" width="215" height="232" rx="5" fill="#222630" stroke="#8b92a6"/>
+          <text x="952" y="138" text-anchor="middle" font-family="Consolas, monospace" font-size="12" font-weight="700" fill="#6fcf97">Global ResultTable</text>
+          <text x="952" y="164" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5">"green" : 1 + 1 = 2</text>
+          <text x="952" y="188" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5">"land"  : 1</text>
+          <text x="952" y="212" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5">"moon"  : 1</text>
+          <text x="952" y="236" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5">"part"  : 1</text>
+          <text x="952" y="260" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5">"sun"   : 1</text>
+          <text x="952" y="284" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5">"web"   : 1 + 1 = 2</text>
+          <text x="952" y="308" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5">"wed"   : 1</text>
+
+          <line x1="779" y1="148" x2="845" y2="185" stroke="#8b92a6" stroke-width="1.6" marker-end="url(#arrow-dark)"/>
+          <line x1="779" y1="233" x2="845" y2="233" stroke="#8b92a6" stroke-width="1.6" marker-end="url(#arrow-dark)"/>
+          <line x1="779" y1="318" x2="845" y2="280" stroke="#8b92a6" stroke-width="1.6" marker-end="url(#arrow-dark)"/>
+
+          <!-- Bottom Note -->
+          <text x="560" y="402" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" fill="#c2bfb5">Notice why there is ZERO data corruption: during Step 2, WordList is only READ, and the three ResultTables[0..2] never overlap in memory!</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 5 &mdash; Visual Trace of the Entire <code>WordCounter</code> Program:</strong> Step 1 splits the comma-separated string into 9 indexed slots in <code>WordList</code>. Step 2 runs three <code>Counter</code> threads simultaneously, each tallying 3 slots into its own private dictionary via a pointer. Step 3 waits for the <code>.join()</code> barrier and sums the three small dictionaries into the sorted global <code>ResultTable</code>.
+        </div>
+      </figure>
+
+      <h3>Step 2: What <code>Parser</code> Does &mdash; and What <code>void operator()</code> Actually Means</h3>
+      <p>
+        Next, <code>main()</code> calls <code>wordcounter.Map()</code>, and the very first line inside <code>Map()</code> is:
+      </p>
+<pre><code>thread parser(Parser(), ',');</code></pre>
+      <p>
+        If you're used to normal C++ functions, you might wonder: <em>"Why didn't the professor just write a normal function <code>void parseWords(char delimiter)</code> instead of wrapping it inside <code>class Parser</code> with <code>void operator()(char delimiter)</code>?"</em> Both actually work in C++, so there's nothing mystical going on here! Wrapping a task inside a class that defines <code>operator()</code> is an old-school C++ pattern called a <strong>functor (function object)</strong>. Defining <code>operator()</code> simply teaches an object how to behave when somebody puts parentheses after its name like a function call. So writing <code>Parser()</code> creates a temporary <code>Parser</code> worker object, and passing <code>(Parser(), ',')</code> to <code>std::thread</code> tells the operating system: <em>"Spin up a new background thread, and inside that thread, run this <code>Parser</code> object's <code>operator()</code> with <code>','</code> as the <code>delimiter</code> argument."</em> (Notice that <code>','</code> is in <strong>single quotes</strong> because <code>char delimiter</code> expects one single character; writing double quotes <code>","</code> passes a C-string pointer and fails to compile!)
+      </p>
+      <p>
+        Inside <code>Parser::operator()</code>, the three lines are super straightforward: <code>istringstream wordStream(DataCollection);</code> wraps our raw string in an input stream so C++ can read from it just like reading from a file. Then <code>while (getline(wordStream, word, ','))</code> repeatedly reads characters up to the next comma <code>','</code>, puts the extracted piece into <code>word</code>, and appends it onto the end of <code>WordList</code> via <code>WordList.push_back(word)</code>. After nine trips through that loop, <code>WordList[0]</code> through <code>WordList[8]</code> look exactly like Column 1 of Figure 5.
+      </p>
+
+      <h3>Step 3: How the Three <code>Counter</code> Threads Work &mdash; Pointers, Offsets, and Waiting</h3>
+      <p>
+        Immediately after launching <code>parser</code>, <code>Map()</code> launches three more background threads in rapid succession:
+      </p>
+<pre><code>thread counter1(Counter(), &amp;ResultTables[0], 0);
+thread counter2(Counter(), &amp;ResultTables[1], 3);
+thread counter3(Counter(), &amp;ResultTables[2], 6);</code></pre>
+      <p>
+        Let's unpack all three arguments passed to each thread so you could write this in your sleep on the final exam:
+      </p>
+      <p>
+        <strong>Argument 1 (<code>Counter()</code>):</strong> Just like <code>Parser()</code>, this constructs a temporary <code>Counter</code> worker object for the thread to run.
+      </p>
+      <p>
+        <strong>Argument 2 (<code>&amp;ResultTables[0]</code>, <code>&amp;ResultTables[1]</code>, <code>&amp;ResultTables[2]</code>):</strong> Why is there an ampersand <code>&amp;</code> in front? If you passed <code>ResultTables[0]</code> <em>without</em> <code>&amp;</code>, C++ would pass a <em>copy</em> of the map by value &mdash; meaning the thread would count words into a throwaway clone and destroy its work when the thread ended, leaving your real <code>ResultTables[0]</code> completely empty! Instead, look at <code>Counter</code>'s parameter list: <code>map&lt;string, int&gt; *pResultTable</code>. The asterisk <code>*</code> says <em>"give me the memory address (a pointer) of the map you want me to fill."</em> Putting <code>&amp;ResultTables[0]</code> hands Thread 1 the exact memory address of Notepad 0, <code>&amp;ResultTables[1]</code> hands Thread 2 the address of Notepad 1, and <code>&amp;ResultTables[2]</code> hands Thread 3 the address of Notepad 2.
+      </p>
+      <p>
+        <strong>Argument 3 (<code>0</code>, <code>3</code>, <code>6</code>):</strong> That integer is <code>int start</code> &mdash; the starting slot in <code>WordList</code> where each thread begins reading. Since <code>input_size / no_of_threads</code> is <code>9 / 3 = 3</code>, the loop <code>for (int i = start; i &lt; start + 3; i++)</code> causes <code>counter1</code> to read indices <code>0, 1, 2</code>, <code>counter2</code> to read indices <code>3, 4, 5</code>, and <code>counter3</code> to read indices <code>6, 7, 8</code>.
+      </p>
+      <p>
+        Now look inside <code>Counter::operator()</code> at what happens when a thread runs. First, look at line 1: <code>while (WordList.size() != input_size);</code> (notice the semicolon right at the end of the <code>while</code>!). Because <code>Map()</code> launched <code>parser</code> and <code>counter1..3</code> at the exact same microsecond, <code>counter1</code> might wake up on CPU Core 2 before <code>parser</code> on CPU Core 1 has finished pushing all 9 words into <code>WordList</code>! If <code>counter1</code> tried to read <code>WordList[2]</code> while <code>WordList</code> only had 1 word so far, the program would crash out of bounds. That empty <code>while</code> loop makes each counter thread spin in place doing nothing until <code>WordList.size()</code> hits <code>9</code>.
+      </p>
+      <p>
+        Once all 9 words are ready, look at the three counting lines inside the <code>for</code> loop:
+      </p>
+<pre><code>int count = (*pResultTable)[string(WordList[i])];
+count = count + 1;
+(*pResultTable)[string(WordList[i])] = count;</code></pre>
+      <p>
+        Since <code>pResultTable</code> is a pointer (an arrow pointing to <code>ResultTables[0]</code>), writing <code>(*pResultTable)</code> follows that arrow to grab the actual map itself. And C++'s <code>std::map</code> has a super convenient behavior when you use square brackets <code>map[key]</code>: if <code>"web"</code> is not in <code>ResultTables[0]</code> yet, <code>(*pResultTable)["web"]</code> <strong>automatically inserts <code>"web"</code> with a starting value of <code>0</code></strong> and returns <code>0</code>! Then <code>count = count + 1</code> turns <code>0</code> into <code>1</code>, and the third line saves <code>1</code> back under <code>"web"</code>. (In fact, in your HW3 starter file, you'll see the professor shortened all three of those lines into the single equivalent C++ line <code>++(*pResultTable)[WordList[i]];</code> &mdash; both do the exact same thing!)
+      </p>
+
+      <h3>Step 4: The <code>.join()</code> Barrier Wall and <code>Reduce()</code></h3>
+      <p>
+        Look at the last four lines of <code>Map()</code>:
+      </p>
+<pre><code>parser.join();
+counter1.join();
+counter2.join();
+counter3.join();</code></pre>
+      <p>
+        Why are those four <code>.join()</code> lines mandatory? Because launching a <code>std::thread</code> does <em>not</em> pause <code>Map()</code> &mdash; <code>Map()</code> fires off all four worker threads in a few microseconds and immediately reaches those <code>.join()</code> lines while the workers are still busy counting on other CPU cores. Calling <code>counter1.join()</code> tells the main thread: <em>"Stop and wait right here until <code>counter1</code> finishes its function."</em> Only after all four <code>.join()</code> calls return do we know for sure that all three private maps (<code>ResultTables[0]</code>, <code>ResultTables[1]</code>, and <code>ResultTables[2]</code>) are 100% finished (and remember: if you ever forget to call <code>.join()</code> on a <code>std::thread</code> before its variable goes out of scope at the closing brace <code>}</code>, C++ immediately aborts your whole program!).
+      </p>
+      <p>
+        Finally, <code>main()</code> calls <code>wordcounter.Reduce()</code>. By now, no background threads exist anymore &mdash; we are back to safe, ordinary single-threaded C++! Look at the nested loop inside <code>Reduce()</code>:
+      </p>
+<pre><code>for (int i = 0; i &lt; no_of_threads; i++) {
+    for (map&lt;string, int&gt;::iterator itr = ResultTables[i].begin();
+         itr != ResultTables[i].end(); itr++) {
+        ResultTable[itr-&gt;first] += itr-&gt;second;
+    }
+}</code></pre>
+      <p>
+        The outer loop walks through Notepad 0, then Notepad 1, then Notepad 2. For each notepad, the iterator <code>itr</code> steps through every key-value pair stored inside that map: in C++, <code>itr-&gt;first</code> is the dictionary <strong>key</strong> (the word string, like <code>"green"</code>) and <code>itr-&gt;second</code> is the dictionary <strong>value</strong> (that thread's subtotal, like <code>1</code>). Executing <code>ResultTable[itr-&gt;first] += itr-&gt;second;</code> adds each thread's subtotal into the master global <code>ResultTable</code>. When Notepad 0 adds <code>"green": 1</code>, <code>ResultTable["green"]</code> becomes <code>0 + 1 = 1</code>; when Notepad 2 later adds its <code>"green": 1</code>, <code>ResultTable["green"]</code> becomes <code>1 + 1 = 2</code>. Then <code>main()</code> loops over <code>ResultTable</code> and prints the finished alphabetical counts!
+      </p>
+      <p>
+        <em>One quick sanity note before we look at Homework 3:</em> When you open <code>hw-03/MapReduce.cpp</code> on your computer, you will notice that the starter code put <code>parser.join()</code> inside <code>Map()</code> and put <code>counter1..3</code> at the top of <code>Reduce()</code>. Why did the TA/professor tweak the starter file like that? Because in real files (unlike the 9-word toy example), <strong>you don't know <code>input_size</code> before reading the file!</strong> By letting <code>parser</code> finish and <code>parser.join()</code> return <em>first</em>, <code>WordList.size()</code> is already known and complete before you launch <code>counter1..3</code>, so you don't even need that spin-wait <code>while</code> loop! Keep that distinction clear in your head: on <strong>Sample Final Q9</strong> (where <code>input_size = 9</code> is given at the top), write all four threads inside <code>Map()</code> as shown above; in <strong>Homework 3</strong>, running <code>parser.join()</code> before spawning the three <code>Counter</code> threads is the right way to handle arbitrary file sizes.
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 6: COMPLETE WALKTHROUGH FOR HOMEWORK 3 (4727.TXT)             -->
+    <!-- ===================================================================== -->
+    <section id="chapter-6">
+      <h2>6. Homework Roadmap Part 1: Modifying <code>MapReduce.cpp</code> for Homework 3 (<code>4727.txt</code>)</h2>
+
+      <p>
+        Now that every line of <code>MapReduce.cpp</code> makes complete sense, let's look at <strong>Topic 4 Homework 1 (<code>FRE7831_HW3</code>)</strong> in your folder <code>All Homeworks/fre7831-fall2026-fre7831-hw-03-awsomekevin12/</code>. Let's put the actual raw input file (<code>4727.txt</code>) and the target output file (<code>output.txt</code>) right in front of us so there are zero surprises:
+      </p>
+
+<pre><code>// First part of 4727.txt (notice: NO commas or periods at sentence ends, just spaces, capitals, numbers, and hyphens!):
+Senior US Economic officials disagree on the likelihood the government can meet its budget deficit
+reduction targets Beryl Sprinkel chairman of the Council of Economic Advisers ... deficit will remain
+close to 200 billion dlrs for fiscal 1987 ... He also suggested a line-item veto ... Administration
+still looks for 2.7 pct growth in US Real gross national product GNP in 1987 and 3.5 pct in 1988 ...
+
+// First lines of target output.txt (320 unique lowercase words, zero numbers, right-aligned columns):
+                        a         8
+                    above         1
+                 absorbed         1
+                      act         1
+...
+                line-item         1
+                 long-run         1</code></pre>
+
+      <p>
+        Look closely at those two snippets above. The homework prompt says: <em>"Modify our MapReduce.cpp for processing the attached pre-cleaned news file, 4727.txt, to create the word count as shown in output.txt. Your count will be case-insensitive, i.e. all the keys will be low case strings, and none of the keys are numbers (integers or decimals)."</em>
+      </p>
+      <p>
+        Instead of guessing what to change, let's walk through the exact four things that break if you feed <code>4727.txt</code> to the 9-word toy program, and how to write each fix cleanly.
+      </p>
+
+      <h3>Upgrade 1: Reading Words From a Space-Separated File Instead of a Comma String</h3>
+      <p>
+        In the toy program, <code>Parser</code> wrapped a global string in <code>istringstream</code> and called <code>getline(wordStream, word, ',')</code>. On <code>4727.txt</code>, words are separated by spaces (and a newline at the end), and the text lives in a file on disk. If you tried <code>getline(fin, word, ' ')</code> with a space delimiter, two annoying bugs happen right away: if there are ever two spaces in a row, <code>getline</code> hands you an empty string <code>""</code> as a word; and on the very last word of the line (<code>"said\n"</code>), <code>getline(..., ' ')</code> glues the invisible newline character <code>'\n'</code> onto <code>"said"</code>!
+      </p>
+      <p>
+        C++ has a much cleaner built-in tool in <code>#include &lt;fstream&gt;</code>: the stream extraction operator <code>&gt;&gt;</code>. When you open <code>ifstream fin("4727.txt");</code> and loop with <code>while (fin &gt;&gt; word)</code>, C++ automatically skips over <em>any</em> amount of spaces, tabs, or <code>\r\n</code> newlines, and hands you one clean, trimmed token after another (<code>"Senior"</code>, then <code>"US"</code>, then <code>"Economic"</code>, ..., all the way to <code>"said"</code>). You don't even need a <code>char delimiter</code> parameter anymore &mdash; passing the filename string <code>"4727.txt"</code> to <code>Parser</code> is way cleaner!
+      </p>
+
+      <h3>Upgrade 2: Lowercasing Every Word and Filtering Out Integers &amp; Decimals</h3>
+      <p>
+        As <code>while (fin &gt;&gt; word)</code> hands <code>Parser</code> each token, we need to clean it before deciding whether to push it into <code>WordList</code>. First, because <code>"The"</code> and <code>"the"</code> and <code>"US"</code> and <code>"us"</code> must count as the same lowercase key, loop through each character of <code>word</code> and lowercase it using <code>#include &lt;cctype&gt;</code>:
+      </p>
+<pre><code>for (char &amp;c : word) {
+    c = tolower(static_cast&lt;unsigned char&gt;(c));
+}</code></pre>
+      <p>
+        (Why the <code>static_cast&lt;unsigned char&gt;</code>? In standard C++, passing a negative <code>char</code> byte directly to <code>std::tolower</code> is technically undefined behavior; casting to <code>unsigned char</code> first is the rock-solid habit C++ graders love.)
+      </p>
+      <p>
+        Second, how do we reject numbers like <code>"200"</code>, <code>"1987"</code>, <code>"2.7"</code>, and <code>"23.8"</code> while <em>keeping</em> words like <code>"a"</code>, <code>"us"</code>, <code>"line-item"</code>, and <code>"gramm-rudman-hollings"</code>? Think about what every number in <code>4727.txt</code> has in common versus every English word: a number (whether an integer like <code>1987</code> or a decimal like <code>23.8</code>) consists <strong>entirely of digits (<code>'0'</code>&ndash;<code>'9'</code>) and optional decimal points (<code>'.'</code>)</strong>, and contains zero alphabetic letters! By contrast, even a hyphenated word like <code>"line-item"</code> is full of letters. So you can write a tiny 6-line helper function right above <code>Parser</code>:
+      </p>
+<pre><code>bool isNumber(const string&amp; s) {
+    for (char c : s) {
+        if (!isdigit(static_cast&lt;unsigned char&gt;(c)) &amp;&amp; c != '.')
+            return false;   // found a letter or hyphen -> it's a real word!
+    }
+    return !s.empty();      // every single character was a digit or '.' -> it's a number!
+}</code></pre>
+      <p>
+        Trace that helper on four tokens from <code>4727.txt</code> to be 100% sure you trust it: on <code>"1987"</code>, every character is a digit, so <code>isNumber</code> returns <code>true</code> and <code>Parser</code> skips it. On <code>"23.8"</code>, every character is either a digit or <code>'.'</code>, so <code>isNumber</code> returns <code>true</code> and <code>Parser</code> skips it. On <code>"line-item"</code>, the very first character <code>'l'</code> is neither a digit nor <code>'.'</code>, so <code>isNumber</code> immediately returns <code>false</code> and <code>Parser</code> pushes <code>"line-item"</code> into <code>WordList</code>!
+      </p>
+
+      <h3>Upgrade 3: Removing <code>input_size = 9</code> and Fixing the Remainder Bug in <code>Counter</code></h3>
+      <p>
+        Now look at what happens after <code>parser.join()</code> finishes reading <code>4727.txt</code>: <code>WordList</code> holds all the valid words from the news story (let's call <code>int totalWords = WordList.size();</code>). Look back at the toy <code>Counter</code> loop:
+      </p>
+<pre><code>// TOY CODE &mdash; DO NOT KEEP THIS AS-IS FOR REAL FILES!
+for (int i = start; i &lt; start + input_size / no_of_threads; ++i)</code></pre>
+      <p>
+        Why does that formula silently get the wrong word count on real files? Look at Figure 6 below:
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1100 265" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Homework 3 integer division remainder bug illustration">
+          <text x="25" y="32" font-family="Segoe UI, sans-serif" font-size="15.5" font-weight="700" fill="#ef7d7d">Why Integer Division (totalWords / 3) Drops the Last Words of the Article</text>
+
+          <text x="25" y="60" font-family="Segoe UI, sans-serif" font-size="13" fill="#d8d5cc">Example: Suppose WordList has N = 500 words (indices 0 .. 499) and no_of_threads = 3. In C++ integer division, 500 / 3 = 166.</text>
+
+          <!-- WordList Bar -->
+          <rect x="25" y="88" width="320" height="58" rx="4" fill="#15281e" stroke="#4fa874" stroke-width="1.8"/>
+          <text x="185" y="114" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#6fcf97">Thread 1: [0 .. 166)</text>
+          <text x="185" y="133" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" fill="#d8d5cc">counts indices 0 to 165</text>
+
+          <rect x="350" y="88" width="320" height="58" rx="4" fill="#15281e" stroke="#4fa874" stroke-width="1.8"/>
+          <text x="510" y="114" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#6fcf97">Thread 2: [166 .. 332)</text>
+          <text x="510" y="133" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" fill="#d8d5cc">counts indices 166 to 331</text>
+
+          <rect x="675" y="88" width="285" height="58" rx="4" fill="#15281e" stroke="#4fa874" stroke-width="1.8"/>
+          <text x="817" y="114" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#6fcf97">Thread 3 (Buggy): [332 .. 498)</text>
+          <text x="817" y="133" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" fill="#d8d5cc">stops at 332 + 166 = 498!</text>
+
+          <rect x="965" y="88" width="110" height="58" rx="4" fill="#2e191b" stroke="#d96b6b" stroke-width="2.2"/>
+          <text x="1020" y="113" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#ef7d7d">LOST WORDS!</text>
+          <text x="1020" y="132" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#ef7d7d">[498, 499]</text>
+
+          <!-- Clean Fix Box -->
+          <rect x="25" y="168" width="1050" height="76" rx="6" fill="#181a20" stroke="#4fa874" stroke-width="1.6"/>
+          <text x="45" y="195" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="700" fill="#6fcf97">The Fix: Give Counter::operator() BOTH (start, end), and let the last thread run all the way to WordList.size()!</text>
+          <text x="45" y="222" font-family="Consolas, monospace" font-size="12" fill="#eceae4">int N = WordList.size(), chunk = N / 3;  // counter1: (0, chunk) | counter2: (chunk, 2*chunk) | counter3: (2*chunk, N)</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 6 &mdash; Fixing the Remainder Slice Bug:</strong> Whenever <code>WordList.size()</code> is not an exact multiple of 3, giving every thread only <code>N / 3</code> words leaves <code>N % 3</code> words uncounted at the end. Passing explicit <code>(start, end)</code> bounds where Thread 3's <code>end = N</code> guarantees every single word in the file is counted once.
+        </div>
+      </figure>
+
+      <p>
+        Once <code>parser.join()</code> has already completed in <code>Map()</code>, <code>WordList</code> is 100% populated before any <code>Counter</code> thread is even born. So you can delete <code>const int input_size = 9;</code> and delete the spin-wait line <code>while (WordList.size() &lt; input_size)</code> completely, change <code>Counter::operator()</code> to accept <code>(map&lt;string, int&gt;* pResultTable, int start, int end)</code>, and loop <code>for (int i = start; i &lt; end; ++i)</code>!
+      </p>
+
+      <h3>Upgrade 4: Matching <code>output.txt</code>'s Right-Aligned Columns</h3>
+      <p>
+        In the starter code, <code>main()</code> prints <code>cout &lt;&lt; kv.first &lt;&lt; "\t" &lt;&lt; kv.second &lt;&lt; endl;</code> using a tab character. If you look back at our snippet of <code>output.txt</code> above, notice that all the words are <strong>right-aligned</strong> so their last letters line up vertically at column 25, and all the numbers are <strong>right-aligned</strong> 10 spaces further right at column 35! In C++, <code>#include &lt;iomanip&gt;</code> gives you <code>setw(width)</code>, which pads the <em>next</em> printed item with leading spaces on the left so it occupies exactly <code>width</code> characters:
+      </p>
+<pre><code>// Prints right-aligned 25-char word + right-aligned 10-char integer count (and you can write the exact same stream to ofstream("my_output.txt")!):
+cout &lt;&lt; setw(25) &lt;&lt; kv.first &lt;&lt; setw(10) &lt;&lt; kv.second &lt;&lt; '\n';</code></pre>
+      <p>
+        That is genuinely the entire Homework 3! Four small, completely logical edits to <code>MapReduce.cpp</code>, and your output will match all 320 lines of <code>output.txt</code> character for character.
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 7: COMPLETE WALKTHROUGH FOR HOMEWORK 4 (2.76 GB SPY VWAP)     -->
+    <!-- ===================================================================== -->
+    <section id="chapter-7">
+      <h2>7. Homework Roadmap Part 2: How Homework 4 (2.76 GB SPY Intraday VWAP) Actually Works</h2>
+
+      <p>
+        Now let's take our time and unpack <strong>Topic 4 Homework 2 (<code>FRE7831_HW4</code>, Slides 33&ndash;41)</strong> from top to bottom. Even if you don't have the 2.76 GB <code>SPY_May_2012.csv</code> file sitting on your laptop right now, understanding this assignment thoroughly is huge for the final exam &mdash; because it combines <strong>market microstructure (quotes vs. trades, GMT timestamps, VWAP execution)</strong> with <strong>true large-file MapReduce engineering</strong>. Let's make every piece of it crystal clear.
+      </p>
+
+      <h3>First: What Financial Problem Are We Actually Solving?</h3>
+      <p>
+        Imagine it is the morning of <strong>Monday, May 21, 2012</strong>, and a portfolio manager tells your algorithmic trading desk: <em>"Buy 50,000 shares of SPY today using a VWAP strategy."</em> Why don't you just click "Buy 50,000 at Market" at 9:30:00 AM? Because dumping a huge order into the order book all at once eats through resting ask quotes and pushes the price up against yourself (market impact). Instead, a <strong>VWAP (Volume-Weighted Average Price)</strong> algorithm disguises your order inside the natural rhythm of the market: during active intervals when millions of shares are trading anyway (like the 9:30 AM market open and the 3:45 PM close), your algorithm sends larger child orders; during sleepy lunchtime intervals (like 12:45 PM), it sends tiny child orders.
+      </p>
+      <p>
+        To know how big a slice to trade in each 15-minute window on May 21, you first look backward at historical trading from <strong>May 1, 2012 through May 20, 2012</strong> (there were 14 actual NYSE trading days in that span once weekends are excluded). For every 15-minute window of the regular NYC trading day &mdash; <code>09:30:00</code>, <code>09:45:00</code>, <code>10:00:00</code>, ..., all the way to <code>16:00:00</code> (27 intervals total, where <code>09:30:00</code> covers <code>[09:30:00, 09:45:00)</code> and the 27th row <code>16:00:00</code> captures closing-auction / just-after-4:00 PM prints in <code>[16:00:00, 16:15:00)</code>) &mdash; you compute two numbers:
+      </p>
+      <p>
+        1. <strong>Historical Average Traded Quantity (from May 1&ndash;May 20):</strong> Add up the volume of every SPY trade that occurred in that 15-minute window across all 14 trading days from 5/1 to 5/20, and divide that total by <code>14</code>. For example, on Slide 35, an average of <code>10,696,640</code> SPY shares traded between 9:30 and 9:45 AM, versus only <code>3,392,003</code> shares between 12:45 and 1:00 PM!
+      </p>
+      <p>
+        2. <strong>Execution Price on May 21:</strong> To simulate executing our child orders on <strong>May 21, 2012</strong>, the professor defines a simple rule: for each 15-minute window on 5/21/2012, assume our child order got filled at the <strong>price of the very first trade</strong> that printed inside that 15-minute window (e.g., <code>$130.16</code> at 9:30 AM, <code>$130.48</code> at 9:45 AM).
+      </p>
+
+      <h3>Second: Look at the Raw CSV File (Why Quotes &amp; GMT Timestamps Trip People Up)</h3>
+      <p>
+        Slides 37 and 38 show screenshots of the actual raw file <code>SPY_May_2012.csv</code> (2.76 GB &mdash; way too large for Excel or Notepad to open without crashing). Look closely at three actual lines transcribed directly from Slide 37&ndash;38:
+      </p>
+
+<pre><code>#RIC,Date[G],Time[G],GMT Offset,Type,Price,Volume,Market VWAP,Bid Price,Bid Size,Ask Price,Ask Size,Qualifiers
+SPY,01-MAY-2012,13:29:53.631,-4,Quote,,,139.83,30,139.87,10,R [PRC_QL3];R [PRC_QL_CD]
+SPY,01-MAY-2012,13:30:03.707,-4,Trade,139.87,500,,,,,,,  T [GV4_TEXT];131[IRGCOND];NBL[PRC_QL2]</code></pre>
+
+      <p>
+        Staring at those three lines reveals every data-parsing rule you need:
+      </p>
+      <p>
+        <strong>Look at Column 5 (<code>Type</code>):</strong> Most lines in the 2.76 GB file say <code>Quote</code> (someone updating a bid or ask limit order, where no shares actually changed hands!). Notice on the <code>Quote</code> line that Column 6 (<code>Price</code>) and Column 7 (<code>Volume</code>) are <em>completely blank</em> (<code>Quote,,,</code>)! Only lines where Column 5 equals <code>Trade</code> represent actual executed trades with a real <code>Price</code> (<code>139.87</code>) in Column 6 and a real <code>Volume</code> (<code>500</code>) in Column 7. So any line whose 5th comma-separated field isn't <code>"Trade"</code> gets thrown away immediately!
+      </p>
+      <p>
+        <strong>Look at Column 3 (<code>Time[G]</code>) and Column 4 (<code>GMT Offset</code>):</strong> Why does the header say <code>Date[G]</code> and <code>Time[G]</code>? The <code>[G]</code> stands for <strong>Greenwich Mean Time (GMT / London UTC)</strong>! In May, New York is on Eastern Daylight Time, which is 4 hours behind GMT (that's literally why Column 4 says <code>-4</code>!). So a trade stamped <code>13:30:03.707</code> GMT in the file actually happened at <code>13 - 4 = 09:30:03.707</code> AM in New York! To convert any GMT time <code>HH:MM:SS.mmm</code> to one of our 27 fifteen-minute NYC bucket keys, you simply subtract 4 from the hour (<code>nycHour = gmtHour - 4</code>), round the minutes down to the nearest multiple of 15 (<code>bucketMin = (gmtMin / 15) * 15</code>, turning <code>03</code> into <code>00</code>, <code>22</code> into <code>15</code>, <code>44</code> into <code>30</code>, <code>59</code> into <code>45</code>), and check whether the resulting bucket falls between <code>09:30:00</code> (570 minutes after midnight) and <code>16:00:00</code> (960 minutes after midnight).
+      </p>
+
+      <h3>Third: Why HW3's Architecture Chokes on 2.76 GB &mdash; and How True File-Chunked MapReduce Solves It</h3>
+      <p>
+        Here is the exact architectural trap that makes students abandon MapReduce on HW4 if nobody explains it to them. Suppose you copy <code>MapReduce.cpp</code> from HW3 and try to have one single-threaded <code>Parser</code> read every line of <code>SPY_May_2012.csv</code> into a giant global <code>vector&lt;string&gt; LineList</code> in RAM before spawning your worker threads. A 2.76 GB CSV has roughly 25 million lines! Creating 25 million <code>std::string</code> objects inside one <code>std::vector</code> eats 4+ gigabytes of RAM (crashing 32-bit builds immediately with <code>std::bad_alloc</code>) and forces one lonely CPU core to do 90% of the file I/O while your other cores sit asleep!
+      </p>
+      <p>
+        Instead, look at Slide 41's official HW4 diagram: <strong>we don't use a single-threaded global vector at all!</strong> We split the 2.76 GB file on disk directly into <em>K</em> byte-range portions (say, <em>K</em> = 8 threads or <em>K</em> = 26 portions), and let each Mapper thread open its own independent <code>ifstream</code> directly onto its assigned byte slice of <code>SPY_May_2012.csv</code>!
+      </p>
+      <p>
+        Wait &mdash; if Thread 0 is assigned bytes <code>[0, 1000)</code> and Thread 1 is assigned bytes <code>[1000, 2000)</code>, what happens when byte <code>1000</code> lands right in the middle of a CSV line? Look at Figure 7 below to see the simple, universal trick every real MapReduce engine (including Hadoop's <code>TextInputFormat</code>!) uses to never slice a line in half:
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1100 315" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Byte-offset newline snapping and lock-free 27-bucket aggregation for Homework 4">
+          <text x="25" y="30" font-family="Segoe UI, sans-serif" font-size="15.5" font-weight="700" fill="#5fb3e4">How Two Mapper Threads Split a Multi-Gigabyte CSV by Byte Offset Without Cutting Any Line in Half</text>
+
+          <!-- Raw Byte Stream Strip -->
+          <rect x="25" y="54" width="1050" height="54" rx="5" fill="#181a20" stroke="#6e7588" stroke-width="1.6"/>
+          <text x="40" y="86" font-family="Consolas, monospace" font-size="12.5" fill="#d8d5cc">...Trade,130.16,400...\n</text>
+          <rect x="255" y="58" width="445" height="46" fill="#2a2214" stroke="#c99f49" stroke-dasharray="4,3"/>
+          <text x="270" y="86" font-family="Consolas, monospace" font-size="12.5" fill="#f0c36d">SPY,21-MAY-2012,13:30:01,-4,Trade,130.17,900...\n</text>
+          <text x="715" y="86" font-family="Consolas, monospace" font-size="12.5" fill="#6fcf97">SPY,21-MAY-2012,13:30:02,-4,Trade,130.18...\n</text>
+
+          <!-- Mathematical split marker landing mid-line! -->
+          <line x1="460" y1="42" x2="460" y2="125" stroke="#ef7d7d" stroke-width="2.5" stroke-dasharray="5,3"/>
+          <text x="460" y="142" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700" fill="#ef7d7d">Raw math cut (endByte0 = startByte1 = 1,000,000)</text>
+          <text x="460" y="158" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#a8a59b">Lands right in the middle of the yellow line!</text>
+
+          <!-- Next newline snap point -->
+          <line x1="700" y1="48" x2="700" y2="190" stroke="#6fcf97" stroke-width="2.5"/>
+          <text x="700" y="206" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700" fill="#6fcf97">Actual Handoff Point: Next '\n' newline!</text>
+
+          <!-- Thread 0 Ownership Bracket -->
+          <rect x="25" y="226" width="665" height="68" rx="6" fill="#162634" stroke="#4d99c7" stroke-width="1.6"/>
+          <text x="357" y="251" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#5fb3e4">Mapper Thread 0: finishes reading the entire yellow line past endByte0 up to '\n'</text>
+          <text x="357" y="273" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#d8d5cc">while (fin.tellg() &lt; endByte &amp;&amp; getline(fin, line))  --&gt;  getline() naturally finishes the yellow line!</text>
+
+          <!-- Thread 1 Ownership Bracket -->
+          <rect x="705" y="226" width="370" height="68" rx="6" fill="#15281e" stroke="#4fa874" stroke-width="1.6"/>
+          <text x="890" y="251" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#6fcf97">Mapper Thread 1: skips partial tail to '\n', starts at green!</text>
+          <text x="890" y="273" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#d8d5cc">fin.seekg(startByte1); getline(fin, dummy); // skip to '\n'</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 7 &mdash; The Newline-Snapping Rule for Parallel File Chunks:</strong> Every thread with <code>startByte &gt; 0</code> seeks to <code>startByte</code> and discards one partial line (<code>getline(fin, dummy)</code>) so it starts cleanly after <code>'\n'</code>. Meanwhile, the preceding thread keeps reading lines while its position before reading was <code>&lt; endByte</code>, which automatically finishes that boundary line! Every line in the 2.76 GB file is processed by <em>exactly one</em> thread.
+        </div>
+      </figure>
+
+      <p>
+        Look how clean Figure 7 is! Every thread opens <code>SPY_May_2012.csv</code> independently, snaps to its starting newline, and streams lines one by one using practically <strong>zero RAM</strong> (just one <code>string line</code> at a time!). And what is each Mapper thread updating as it reads millions of trades? Not a massive list &mdash; just its own <strong>tiny, 27-entry private dictionary</strong> (<code>ResultTables[t]</code>) keyed by the 27 fifteen-minute string keys (<code>"09:30:00"</code> through <code>"16:00:00"</code>), where each bucket stores a small struct:
+      </p>
+
+<pre><code>struct BucketStats {
+    long long totalQtyMay1To20 = 0;   // running sum of 5/1..5/20 traded shares in this chunk
+    string earliestMay21Time = "";    // e.g. "13:30:03.707" (smallest timestamp seen on 5/21)
+    double firstMay21Price = 0.0;     // price of that earliest 5/21 trade
+};</code></pre>
+
+      <p>
+        Alongside its 27-entry map, each Mapper thread also keeps a tiny private <code>set&lt;string&gt; localTradingDates;</code> recording every distinct date string between <code>01-MAY-2012</code> and <code>20-MAY-2012</code> where it saw a trade. Think about how fast this runs: eight threads chew through 2.76 GB simultaneously with <strong>zero mutex locks</strong>, and each thread's output table has only <strong>27 rows</strong>!
+      </p>
+      <p>
+        Then, after all Mapper threads finish (<code>.join()</code>), what does <code>Reduce()</code> do? It takes less than a millisecond! First, it unions everyone's <code>localTradingDates</code> sets into one master <code>allTradingDates</code> set so you get the exact count of trading days between 5/1 and 5/20 (<code>int numDays = allTradingDates.size();</code> &mdash; which equals <code>14</code>). Then, for each of the 27 interval keys from <code>"09:30:00"</code> to <code>"16:00:00"</code>:
+      </p>
+      <p>
+        &bull; It adds up <code>ResultTables[t][key].totalQtyMay1To20</code> across all threads <code>t</code>, and divides by <code>numDays</code> to get the average 15-minute volume.<br>
+        &bull; Across all threads that saw a <code>21-MAY-2012</code> trade in that bucket, it picks the <code>firstMay21Price</code> belonging to whichever thread had the smallest (earliest) <code>earliestMay21Time</code> timestamp! (Why compare timestamps across threads instead of blindly taking Thread 0? Because the <code>21-MAY-2012</code> rows live near the bottom of the file &mdash; say in Thread 5 and Thread 6 &mdash; and if a chunk boundary happened to split 11:00 AM on May 21 between Thread 5 and Thread 6, comparing <code>earliestMay21Time</code> guarantees Thread 5's 11:00:01 trade beats Thread 6's 11:08:42 trade!)
+      </p>
+      <p>
+        Finally, writing those 27 merged keys out to <code>outputs.csv</code> produces the exact table on Slide 40. Notice how HW3 and HW4 aren't two unrelated assignments at all &mdash; they are the <strong>exact same private-table MapReduce pattern</strong>: split the input cleanly across threads, let each thread aggregate into its own lock-free private <code>std::map</code>, <code>.join()</code> all threads, and merge matching keys in <code>Reduce()</code>!
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 8: EXAM SELF-CHECK (CLEAN & UNOBTRUSIVE)                      -->
+    <!-- ===================================================================== -->
+    <section id="chapter-8">
+      <h2>8. Quick Closed-Book Exam Check (When You Finish Reading)</h2>
+      <p>
+        Once the story above feels rock-solid, run through these closed-book questions to lock in the exact phrasing your professor tests on the final exam (around 40 True/False questions plus diagrams and C++ completions like Sample Final Q5, Q6, and Q9).
+      </p>
+
+      <div class="widget-box" data-mcq>
+        <div class="widget-header">
+          <span class="widget-title">Concept Check 1 &middot; Why Separate Per-Thread Maps Beat Shared Maps</span>
+        </div>
+        <div class="mcq-question">
+          Why can three <code>Counter</code> threads in Lecture 4's improved C++ <code>WordCounter</code> count words in parallel without acquiring a <code>std::mutex</code> lock?
+        </div>
+        <div class="mcq-options">
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="std::map is NOT thread-safe for concurrent writes; concurrent insertions into one map corrupt internal pointers.">
+            Standard template maps automatically lock internal tree nodes during concurrent writes.
+          </button>
+          <button type="button" class="mcq-option" data-correct="true"
+                  data-explain="Slide 24: Thread i writes exclusively to its own private ResultTables[i], and Reduce() merges them single-threaded after join().">
+            Each counter thread updates its own private map before single-threaded merging.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="Parser does not sort WordList; different slices regularly contain identical words like 'web' and 'green'.">
+            The parser thread pre-sorts input words alphabetically so threads never overlap.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="Spawning counter1, counter2, counter3 before calling join() runs all three threads concurrently across cores.">
+            Calling thread join immediately serializes every counter loop onto thread zero.
+          </button>
+        </div>
+        <div class="tf-feedback"></div>
+      </div>
+
+      <div class="widget-box" data-mcq>
+        <div class="widget-header">
+          <span class="widget-title">Concept Check 2 &middot; Schema-on-Read vs. Schema-on-Write</span>
+        </div>
+        <div class="mcq-question">
+          How does Hadoop's "Schema-on-Read" architecture differ from a traditional relational database's "Schema-on-Write" model?
+        </div>
+        <div class="mcq-options">
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="That describes Schema-on-Write (traditional RDBMS), where the schema must exist before loading any data.">
+            Raw files require strict table schemas before copying blocks into storage.
+          </button>
+          <button type="button" class="mcq-option" data-correct="true"
+                  data-explain="Slide 12: Hadoop copies raw files untransformed ('Loads are Fast') and applies a SerDe at read time (late binding).">
+            Raw files copy directly, and SerDe parsers extract columns during queries.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="In Hadoop Schema-on-Read, new fields can flow anytime and appear retroactively once the SerDe is updated.">
+            New columns require reloading existing blocks before queries access older data.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="Fast reads and strict governance are the pros of Schema-on-Write databases; Hadoop's pros are fast loads and agility.">
+            Reads execute faster than indexed tables because writes enforce strict schemas.
+          </button>
+        </div>
+        <div class="tf-feedback"></div>
+      </div>
+
+      <div class="widget-box" data-tf-gauntlet data-title="Lecture 4 True / False Exam Gauntlet (18 Questions)">
+        <div class="tf-item" data-answer="false"
+             data-explain="Inverted! Traditional RDBMS uses Schema-on-Write, whereas Hadoop uses Schema-on-Read with a SerDe applied at read time."
+             data-cite="Part 4, Slide 12">
+          <div class="tf-statement">Hadoop enforces a "Schema-on-Write" model that transforms data during loading, whereas traditional relational databases use "Schema-on-Read" via a SerDe.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Compared to social media and retail, raw volume in financial markets is usually not large &mdash; complexity, variety, precision, and update frequency are the main challenges."
+             data-cite="Part 4, Slide 5">
+          <div class="tf-statement">Compared to generalized Big Data domains like social media and retail, the actual data volume in financial markets applications is usually not large, while complexity and update frequency pose major challenges.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Historical time-series prices, trade reports, quotes, XML, and fixed-width binary records are structured data; news, corporate actions prose, and phone audio are unstructured."
+             data-cite="Part 4, Slides 7&ndash;8">
+          <div class="tf-statement">In financial markets, historical time-series prices and fixed-length binary trade records are classified as unstructured data requiring natural language processing.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slides 7&ndash;8 specifically call out corporate actions text and phone-negotiated transaction audio recordings as unstructured financial data."
+             data-cite="Part 4, Slides 7&ndash;8">
+          <div class="tf-statement">In capital markets, corporate actions reference data is often delivered as unstructured text, and audio recordings of phone-negotiated trades also qualify as unstructured data.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 6 highlights millisecond query latency, exact trade prices, and nanosecond timestamp resolution."
+             data-cite="Part 4, Slide 6">
+          <div class="tf-statement">Financial market applications often require millisecond analytical query responses, exact trade prices, and trade timestamps resolved within nanoseconds.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Slide 6 states the opposite: 24x7 uptime, access controls, audit trails, and rollbacks exceed many common open-source Big Data technologies."
+             data-cite="Part 4, Slide 6">
+          <div class="tf-statement">Out of the box, open-source Big Data technologies easily exceed financial-market requirements for 24&times;7 uptime, access controls, audit trails, and transactional rollbacks.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 10 explicitly defines 1 ZB = 1 trillion GB."
+             data-cite="Part 4, Slide 10">
+          <div class="tf-statement">One zettabyte (ZB) equals one trillion gigabytes (10<sup>12</sup> GB).</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="DuckDB is column-oriented, runs in-process inside Python/C++ with NO separate server, and queries CSV/Parquet/JSON files directly without importing."
+             data-cite="Part 4, Slide 13">
+          <div class="tf-statement">DuckDB is a row-oriented database that requires a separate standalone database server and must import CSV or Parquet files into tables before running SQL aggregates.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 14: Hadoop brings the computing to the data so each DataNode processes the blocks it locally holds."
+             data-cite="Part 4, Slide 14">
+          <div class="tf-statement">A core design philosophy of an Apache Hadoop cluster is to bring the computing to the data so each DataNode processes the data blocks it locally holds.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Hadoop runs on inexpensive commodity disks where failure is the norm (e.g., 1,000 disks with 1/1,000 failure rate) and achieves fault tolerance through HDFS block replication and checksums."
+             data-cite="Part 4, Slides 14, 16, 18">
+          <div class="tf-statement">Hadoop avoids replicating file blocks across nodes by relying on ultra-expensive, zero-failure mainframe disks where hardware failure is treated as a rare exception.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 25 explicitly describes distributed petascale data in this paradigm as Write-Once, Read-Many (WORM) data."
+             data-cite="Part 4, Slide 25">
+          <div class="tf-statement">Petascale datasets managed in HDFS for MapReduce batch processing follow a Write-Once, Read-Many (WORM) access pattern.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Swapped! Apache HBase is 'The Hadoop database' for random, real-time read/write access; Sqoop integrates Hadoop with RDBMS."
+             data-cite="Part 4, Slide 19">
+          <div class="tf-statement">In the Hadoop ecosystem, Apache Sqoop provides random real-time read/write database access, while Apache HBase is used solely to import tables from relational databases.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 19 &amp; 31: Apache Hive provides a SQL-like query language and a metadata repository (metastore) over HDFS files."
+             data-cite="Part 4, Slides 19 &amp; 31">
+          <div class="tf-statement">Apache Hive provides a SQL-like query language and a metadata repository (metastore) for table definitions over files stored in HDFS.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slides 26&ndash;28 &amp; Sample Final Q5: Map converts input splits into &lt;key, value&gt; pairs; Reduce combines values by key."
+             data-cite="Part 4, Slides 26&ndash;28">
+          <div class="tf-statement">In the MapReduce programming model, the Map operation transforms input data splits into intermediate <code>&lt;key, value&gt;</code> pairs, while Reduce combines values sharing each key.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Slide 30 order: Input -> Splitting -> Mapping -> Shuffling -> Reducing -> Final result. Shuffling comes AFTER Mapping."
+             data-cite="Part 4, Slide 30">
+          <div class="tf-statement">In the overall MapReduce word-count pipeline, the Shuffling phase executes before Mapping so that raw unparsed text files are sorted alphabetically prior to splitting.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="std::map::operator[] inserts missing keys with a default-initialized int (0) before applying +=."
+             data-cite="HW3 MapReduce.cpp; Sample Final Q9">
+          <div class="tf-statement">In C++, executing <code>ResultTable[itr-&gt;first] += itr-&gt;second;</code> on a <code>std::map&lt;string, int&gt;</code> safely default-initializes a missing key's value to <code>0</code> before adding <code>itr-&gt;second</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Each Counter thread receives a pointer to its OWN element of the array (&amp;ResultTables[0], &amp;ResultTables[1], &amp;ResultTables[2]), NOT the shared global &amp;ResultTable."
+             data-cite="Sample Final Q9">
+          <div class="tf-statement">In Sample Final Q9's lock-free <code>WordCounter::Map()</code>, all three <code>Counter</code> threads are passed a pointer <code>&amp;ResultTable</code> to the same global <code>std::map</code> at the same time.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slides 34&ndash;39: Ignore Quote rows, shift GMT by -4 hours to NYC time, average 5/1&ndash;5/20 volume across trading days, and take the 1st trade price on 5/21 per 15-minute bucket."
+             data-cite="Part 4, Slides 34&ndash;39">
+          <div class="tf-statement">In the Lecture 4 SPY VWAP algorithm (HW4), quote rows are ignored, GMT timestamps are shifted by &minus;4 hours to NYC local time, and each 15-minute interval uses the first trade price on 5/21/2012.</div>
+        </div>
+      </div>
+
+      <!-- Sample Final Q9 Practice Scratchpad -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Handwritten Paper Test &middot; Sample Final Q9 (Write WordCounter::Map() From Memory)</span>
+        </div>
+        <p>
+          Without scrolling up, type out the 8 lines inside <code>void WordCounter::Map()</code> for Sample Final Q9 (<code>input_size = 9</code>, <code>no_of_threads = 3</code>, <code>Parser()</code> with delimiter <code>','</code>, <code>Counter()</code> taking <code>&amp;ResultTables[i]</code> and start offset, plus all <code>.join()</code> calls):
+        </p>
+        <textarea class="recall-textarea" placeholder="void Map()&#10;{&#10;    &#10;}"></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Solution</button>
+        <div class="solution-reveal">
+<pre><code>void Map()
+{
+    thread parser(Parser(), ',');
+    thread counter1(Counter(), &amp;ResultTables[0], 0);
+    thread counter2(Counter(), &amp;ResultTables[1], 3);
+    thread counter3(Counter(), &amp;ResultTables[2], 6);
+
+    parser.join();
+    counter1.join();
+    counter2.join();
+    counter3.join();
+}</code></pre>
+        </div>
+      </div>
+
+      <!-- C++ Bug Hunter -->
+      <div class="widget-box" data-bug-hunter>
+        <div class="widget-header">
+          <span class="widget-title">Bug Hunter &middot; Spot the 4 Real Bugs in WordCounter (False Positives Penalized -1!)</span>
+          <div style="display:flex;gap:0.5rem;">
+            <button type="button" class="btn btn-primary" data-grade-bugs>Grade My Circled Lines</button>
+            <button type="button" class="btn" data-reset-bugs>Reset</button>
+          </div>
+        </div>
+        <div class="bug-code-list">
+          <div class="bug-line" data-bug="false" data-fix="Valid class opening.">class WordCounter {</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid array of 3 separate std::map instances (one per worker thread).">    map&lt;string, int&gt; ResultTables[no_of_threads];</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid access specifier.">public:</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid method declaration.">    void Map() {</div>
+          <div class="bug-line" data-bug="true" data-fix="Double quotes &quot;,&quot; is const char*, not char! Parser::operator()(char) requires single quotes ','">        thread parser(Parser(), ",");</div>
+          <div class="bug-line" data-bug="true" data-fix="Missing address-of '&amp;'! Counter::operator() takes a pointer map&lt;string, int&gt;*, so pass &amp;ResultTables[0].">        thread counter1(Counter(), ResultTables[0], 0);</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid thread launch for slice [3..5].">        thread counter2(Counter(), &amp;ResultTables[1], 3);</div>
+          <div class="bug-line" data-bug="true" data-fix="Wrong start offset! With 9 items across 3 threads, counter3 must start at index 6 (not 4).">        thread counter3(Counter(), &amp;ResultTables[2], 4);</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid join on parser.">        parser.join();</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid joins on counter1 and counter2.">        counter1.join(); counter2.join();</div>
+          <div class="bug-line" data-bug="true" data-fix="Missing counter3.join()! Leaving counter3 unjoined calls std::terminate() when Map() exits.">    }</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid Reduce() method.">    void Reduce() {</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid loop over per-thread maps.">        for (int i = 0; i &lt; no_of_threads; i++) {</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid map iterator loop.">            for (map&lt;string, int&gt;::iterator itr = ResultTables[i].begin(); itr != ResultTables[i].end(); itr++)</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid! operator[] zero-initializes missing keys before +=.">                ResultTable[itr-&gt;first] += itr-&gt;second;</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid closing braces.">        } } };</div>
+        </div>
+        <div class="solution-reveal" data-bug-result></div>
+      </div>
+    </section>
+
+    <footer class="lesson-footer">
+      <div class="ask-teacher-box">
+        <strong>Primary Reading Recommendation:</strong> Jeffrey Dean &amp; Sanjay Ghemawat (2008), <a href="https://research.google/pubs/mapreduce-simplified-data-processing-on-large-clusters/" target="_blank" rel="noopener"><em>MapReduce: Simplified Data Processing on Large Clusters</em></a>, <em>Communications of the ACM</em> 51(1), pp. 107&ndash;113.<br><br>
+        <strong>Ask Follow-Up Questions Anytime:</strong> Tell me in chat if any part of this intuition or any C++ line still feels murky &mdash; or jump straight into editing <code>hw-03/MapReduce.cpp</code> and we'll compile and diff it against <code>output.txt</code> together!
+      </div>
+      <p>
+        &larr; <a href="0003-lab1-quiz1-drill.html">Previous: Part 3 / Lab 1</a> &nbsp;|&nbsp;
+        <a href="../reference/04-big-data-hadoop-mapreduce.html">Printable Reference 04 Cheat Sheet</a> &rarr;
+      </p>
+    </footer>
+  </main>
+
+  <script src="../assets/exam-widgets.js"></script>
+</body>
+</html>

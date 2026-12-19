@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lesson 6A &mdash; Big-O From Scratch, Python Containers in Memory &amp; Every Mutability Trap</title>
+  <link rel="stylesheet" href="../assets/tufte-course.css">
+</head>
+<body>
+  <nav class="course-nav">
+    <span class="brand">NYU FRE 7831 &middot; Lesson 6A (Python Big-O &amp; Containers)</span>
+    <div class="nav-links">
+      <a href="0004-big-data-hadoop-mapreduce.html">Part 4</a>
+      <a href="0004b-hw4-file-io-and-mapreduce.html">Part 4B</a>
+      <a href="0005-lab2-hive-sql-and-pyodbc.html">Part 5</a>
+      <a href="0006-python-big-o-and-containers.html"><strong>6A: Big-O &amp; Containers</strong></a>
+      <a href="0006b-quiz2-stack-and-queue-walkthrough.html">6B: Quiz 2 Code Walkthrough</a>
+      <a href="0006c-hw5-yfinance-eodhd-and-sqlite-walkthrough.html">6C: HW5 Code Walkthrough</a>
+      <a href="../reference/06-python-big-o-sqlite-pandas.html">Printable Cheat Sheet 06</a>
+    </div>
+  </nav>
+
+  <header style="margin-bottom: 2.5rem;">
+    <p class="eyebrow">Lecture Part 6 (Part A of 3) &middot; Slides 6&ndash;28 Explained From Absolute Zero</p>
+    <h1 style="font-size: 2.4rem;">Big-O Notation From Scratch &amp; Why Python Containers Behave the Way They Do</h1>
+    <p class="subtitle" style="font-size: 1.15rem; max-width: 100ch;">
+      In this first part of Lecture 6, we focus on just two things at an easy, unhurried pace: what Big-O notation actually means in plain English, and how Python lists, tuples, dictionaries, and NumPy arrays sit in memory &mdash; so every single True/False question about speed, mutability, lists of tuples, and tuples of lists feels obvious. (Then <a href="0006b-quiz2-stack-and-queue-walkthrough.html">Lesson 6B</a> walks line-by-line through Quiz 2, and <a href="0006c-hw5-yfinance-eodhd-and-sqlite-walkthrough.html">Lesson 6C</a> walks line-by-line through Homework 5.)
+    </p>
+  </header>
+
+  <main class="lesson-prose">
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 1: WHAT BIG-O ACTUALLY MEANS (IN PLAIN ENGLISH)               -->
+    <!-- ===================================================================== -->
+    <section id="chapter-1">
+      <h2>1. What Big-O Notation Actually Means (Without Any Fancy Math)</h2>
+
+      <p>
+        Suppose two programmers write a Python function to solve the exact same finance problem. On a tiny test set of 5 numbers, both functions finish in the blink of an eye and print the exact same answer. Then you feed both functions 50,000 real stock trades. Function A still finishes in a fraction of a millisecond. Function B freezes your laptop for twenty minutes.
+      </p>
+
+      <p>
+        Why did that happen? And how could you have predicted it just by glancing at the code before running it? That is literally all <strong>Big-O notation</strong> is.
+      </p>
+
+      <p>
+        Big-O does <strong>not</strong> measure seconds on a stopwatch, because a brand-new MacBook runs faster than an old cloud server. Instead, Big-O counts <strong>how the number of basic steps grows when the number of items <em>n</em> in your data gets bigger</strong>.
+      </p>
+
+      <p>
+        Whenever you see the letter <em>n</em> inside <em>O</em>(&hellip;), just translate <em>n</em> in your head as: <strong>"the number of items in my collection right now."</strong> If your list has 100 stock prices, <em>n</em> is 100. If your list grows to 5,000 stock prices (50 times more data), Big-O asks one simple question: <em>"Did my computer's workload stay the same, grow by 50 times, or explode by 2,500 times?"</em>
+      </p>
+
+      <h3>Walking Line-by-Line Through Slides 6&ndash;10: Three Ways to Find the Biggest Gap</h3>
+
+      <p>
+        Lecture Part 6 (<span class="citation">Slides 6&ndash;10</span>) introduces Big-O through one concrete warm-up problem. You are handed a Python set of five numbers:
+      </p>
+
+<pre><code>S = {1, 4, 2, 8, 5}</code></pre>
+
+      <p>
+        The business question is simple: <strong>which two numbers in <code>S</code> are farthest apart from each other?</strong> Looking at <code>{1, 4, 2, 8, 5}</code> with human eyes, you immediately spot the smallest number (<code>1</code>) and the biggest number (<code>8</code>), which sit <code>7</code> units apart. Now let's read the professor's three Python functions line by line and count how many steps each one makes the computer do when <code>S</code> grows to <em>n</em> = 5,000 numbers.
+      </p>
+
+      <h3>Attempt 1: The Brute-Force Nested Loop &mdash; <em>O</em>(<em>n</em><sup>2</sup>) (<span class="citation">Slide 7</span>)</h3>
+
+<pre><code>def max_distance_1(S):
+    result = (-1, -1)
+    max_distance = -1
+    for x1 in S:                      # Outer loop: picks each of the n numbers...
+        for x2 in S:                  # Inner loop: ...and compares it against ALL n numbers!
+            distance = abs(x1 - x2)
+            if distance &gt; max_distance:
+                max_distance = distance
+                result = (x1, x2)
+    return result</code></pre>
+
+      <p>
+        Read what those two nested <code>for</code> loops actually do. First, the outer loop picks <code>x1 = 1</code>, and the inner loop subtracts every single number in <code>S</code> from <code>1</code> (<code>1-1</code>, <code>1-4</code>, <code>1-2</code>, <code>1-8</code>, <code>1-5</code> &mdash; that's 5 checks). Next, the outer loop picks <code>x1 = 4</code>, and the inner loop checks all 5 numbers again. For 5 numbers, it does 5 &times; 5 = 25 checks.
+      </p>
+
+      <p>
+        What happens when <code>S</code> has <em>n</em> = 5,000 numbers? For each of the 5,000 choices of <code>x1</code>, the inner loop runs 5,000 times: 5,000 &times; 5,000 = <strong>25,000,000 subtractions</strong>! Because the step count grows as <em>n</em> &times; <em>n</em>, we call this <strong><em>O</em>(<em>n</em><sup>2</sup>) ("quadratic time")</strong>. Whenever you multiply the input size by 10, an <em>O</em>(<em>n</em><sup>2</sup>) function gets 10 &times; 10 = <strong>100 times slower</strong>. On Slide 10, at <em>n</em> = 5,000, this function took <strong>2,071 milliseconds</strong> (over 2 full seconds!).
+      </p>
+
+      <h3>Attempt 2: One Clean Walk Remembering Min and Max &mdash; <em>O</em>(<em>n</em>) (<span class="citation">Slide 8</span>)</h3>
+
+<pre><code>def max_distance_2(S):
+    min_x = float('inf')              # Start "smallest seen so far" at +infinity
+    max_x = float('-inf')             # Start "largest seen so far" at -infinity
+    for x in S:                       # Walk through S JUST ONCE (n steps total!)
+        if x &lt; min_x:
+            min_x = x
+        if x &gt; max_x:
+            max_x = x
+    return (min_x, max_x)</code></pre>
+
+      <p>
+        Stop and admire how simple this is. Instead of comparing every number against every other number, we use common sense: the two numbers farthest apart on a number line are <em>always</em> the overall minimum and the overall maximum!
+      </p>
+
+      <p>
+        Why do we start <code>min_x = float('inf')</code> (+&infin;) and <code>max_x = float('-inf')</code> (&minus;&infin;) instead of starting both at <code>0</code>? Imagine what would go wrong if we started <code>min_x = 0</code> on <code>S = {1, 4, 2, 8, 5}</code>: none of the numbers in <code>S</code> is smaller than <code>0</code>, so <code>min_x</code> would stay stuck at <code>0</code> &mdash; a number that wasn't even in <code>S</code>! Starting <code>min_x</code> at +&infin; guarantees the very first number we look at is smaller than +&infin; and immediately replaces it. Similarly, starting <code>max_x</code> at &minus;&infin; works even if every number in <code>S</code> is negative (like <code>{-50, -10, -3}</code>).
+      </p>
+
+      <p>
+        Now count the steps: there is only <strong>one single loop</strong> (<code>for x in S:</code>) with no loop inside it. If <code>S</code> has 5,000 numbers, it visits 5,000 numbers once. Multiply <em>n</em> by 10, and the work only multiplies by 10. We call this <strong><em>O</em>(<em>n</em>) ("linear time")</strong>. On Slide 10, at <em>n</em> = 5,000, this took just <strong>0.2141 milliseconds</strong> &mdash; nearly <strong>10,000 times faster</strong> than Attempt 1!
+      </p>
+
+      <h3>Attempt 3: Sort Everything First, Then Grab the Ends &mdash; <em>O</em>(<em>n</em> log <em>n</em>) (<span class="citation">Slide 9</span>)</h3>
+
+<pre><code>def max_distance_3(S):
+    sorted_S = sorted(S)              # Builds a brand-new sorted list: [1, 2, 4, 5, 8]
+    return (sorted_S[0], sorted_S[-1]) # Grabs first item (index 0) and last item (index -1)</code></pre>
+
+      <p>
+        Look at what those two lines do. Remember that <code>S = {1, 4, 2, 8, 5}</code> is a Python <code>set</code>, and sets have no order &mdash; you cannot ask for <code>S[0]</code> on a set. Calling Python's built-in <code>sorted(S)</code> takes all <em>n</em> items, puts them into a brand-new Python <code>list</code> in ascending order <code>[1, 2, 4, 5, 8]</code>, and then <code>sorted_S[0]</code> grabs the first item (<code>1</code>) while <code>sorted_S[-1]</code> grabs the last item (<code>8</code>).
+      </p>
+
+      <p>
+        How fast is sorting? Modern sorting algorithms (like Python's built-in Timsort) work by repeatedly cutting the data in half and merging sorted halves back together. How many times can you cut <em>n</em> = 1,000 items in half before you reach 1 item? About 10 times (because 2<sup>10</sup> = 1,024). In math, "how many times you can cut <em>n</em> in half" is written <strong>log<sub>2</sub>(<em>n</em>)</strong> (or just <strong>log <em>n</em></strong> in Big-O). Notice how tiny log <em>n</em> stays even when <em>n</em> gets huge: for a million items, log<sub>2</sub>(1,000,000) is still only ~20!
+      </p>
+
+      <p>
+        Because sorting touches all <em>n</em> items across roughly log <em>n</em> merge rounds, sorting takes <strong><em>O</em>(<em>n</em> log <em>n</em>)</strong> steps. That is massively faster than <em>O</em>(<em>n</em><sup>2</sup>) (on Slide 10, <code>max_distance_3</code> took <strong>0.5811 ms</strong> at <em>n</em> = 5,000), <em>but</em> still about 2.7&times; slower than <code>max_distance_2</code>'s <em>O</em>(<em>n</em>) single pass &mdash; because sorting wasted extra work putting all 4,998 middle numbers into exact order when we only cared about the smallest and largest!
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1140 285" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The five Big-O tiers ranked from fastest O(1) to slowest O(n^2)">
+          <text x="20" y="28" font-family="Segoe UI, sans-serif" font-size="15.5" font-weight="700" fill="#5fb3e4">Your Everyday Big-O Speed Ladder (Fastest on the Left &rarr; Slowest on the Right)</text>
+
+          <!-- Tier 1: O(1) -->
+          <rect x="20" y="50" width="206" height="195" rx="6" fill="#15281e" stroke="#6fcf97" stroke-width="1.8"/>
+          <text x="123" y="78" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#6fcf97">1. O(1) Constant</text>
+          <text x="123" y="100" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#eceae4">"Instant Direct Jump"</text>
+          <text x="34" y="128" font-family="Segoe UI, sans-serif" font-size="11" fill="#d8d5cc">Takes 1 step whether</text>
+          <text x="34" y="145" font-family="Segoe UI, sans-serif" font-size="11" fill="#d8d5cc">n = 10 or n = 10,000,000.</text>
+          <text x="34" y="175" font-family="Consolas, monospace" font-size="10.5" fill="#6fcf97">my_list[42]</text>
+          <text x="34" y="193" font-family="Consolas, monospace" font-size="10.5" fill="#6fcf97">my_list.pop()  # end</text>
+          <text x="34" y="211" font-family="Consolas, monospace" font-size="10.5" fill="#6fcf97">my_dict["IBM"] # avg</text>
+
+          <!-- Tier 2: Amortized O(1) -->
+          <rect x="238" y="50" width="214" height="195" rx="6" fill="#15281e" stroke="#4fa874" stroke-width="1.6"/>
+          <text x="345" y="78" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="14.5" font-weight="700" fill="#6fcf97">2. Amortized O(1)</text>
+          <text x="345" y="100" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#eceae4">"Instant Almost Always"</text>
+          <text x="252" y="128" font-family="Segoe UI, sans-serif" font-size="11" fill="#d8d5cc">Drops into spare capacity;</text>
+          <text x="252" y="145" font-family="Segoe UI, sans-serif" font-size="11" fill="#d8d5cc">rare geometric resize</text>
+          <text x="252" y="162" font-family="Segoe UI, sans-serif" font-size="11" fill="#d8d5cc">averages out to O(1)!</text>
+          <text x="252" y="193" font-family="Consolas, monospace" font-size="10.5" fill="#6fcf97">my_list.append(x)</text>
+          <text x="252" y="211" font-family="Consolas, monospace" font-size="10.5" fill="#6fcf97">stack.push(x)</text>
+
+          <!-- Tier 3: O(n) -->
+          <rect x="464" y="50" width="214" height="195" rx="6" fill="#162634" stroke="#5fb3e4" stroke-width="1.6"/>
+          <text x="571" y="78" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#5fb3e4">3. O(n) Linear</text>
+          <text x="571" y="100" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#eceae4">"Touches Every Item"</text>
+          <text x="478" y="128" font-family="Segoe UI, sans-serif" font-size="11" fill="#d8d5cc">10&times; more items &rarr; 10&times; work.</text>
+          <text x="478" y="156" font-family="Consolas, monospace" font-size="10.5" fill="#5fb3e4">max_distance_2(S)</text>
+          <text x="478" y="174" font-family="Consolas, monospace" font-size="10.5" fill="#5fb3e4">x in my_list / tuple</text>
+          <text x="478" y="192" font-family="Consolas, monospace" font-size="10.5" fill="#5fb3e4">my_list.pop(0) # shift</text>
+          <text x="478" y="210" font-family="Consolas, monospace" font-size="10.5" fill="#5fb3e4">np.append(arr, x)</text>
+
+          <!-- Tier 4: O(n log n) -->
+          <rect x="690" y="50" width="214" height="195" rx="6" fill="#2a2214" stroke="#f0c36d" stroke-width="1.6"/>
+          <text x="797" y="78" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#f0c36d">4. O(n log n)</text>
+          <text x="797" y="100" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#eceae4">"Full Sorting Speed"</text>
+          <text x="704" y="128" font-family="Segoe UI, sans-serif" font-size="11" fill="#d8d5cc">Cuts n in half (~log n</text>
+          <text x="704" y="145" font-family="Segoe UI, sans-serif" font-size="11" fill="#d8d5cc">levels) &amp; merges n items.</text>
+          <text x="704" y="175" font-family="Consolas, monospace" font-size="10.5" fill="#f0c36d">max_distance_3(S)</text>
+          <text x="704" y="193" font-family="Consolas, monospace" font-size="10.5" fill="#f0c36d">sorted(S) / lst.sort()</text>
+          <text x="704" y="211" font-family="Consolas, monospace" font-size="10.5" fill="#f0c36d">np.sort(arr)</text>
+
+          <!-- Tier 5: O(n^2) -->
+          <rect x="916" y="50" width="204" height="195" rx="6" fill="#2b1819" stroke="#ef7d7d" stroke-width="1.6"/>
+          <text x="1018" y="78" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#ef7d7d">5. O(n&sup2;) Quadratic</text>
+          <text x="1018" y="100" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#eceae4">"All Pairs Nested Loop"</text>
+          <text x="930" y="128" font-family="Segoe UI, sans-serif" font-size="11" fill="#d8d5cc">10&times; more items &rarr; 100&times;</text>
+          <text x="930" y="145" font-family="Segoe UI, sans-serif" font-size="11" fill="#d8d5cc">work! 50&times; &rarr; 2,500&times; work!</text>
+          <text x="930" y="175" font-family="Consolas, monospace" font-size="10.5" fill="#ef7d7d">max_distance_1(S)</text>
+          <text x="930" y="193" font-family="Consolas, monospace" font-size="10.5" fill="#ef7d7d">for x1 in S:</text>
+          <text x="930" y="211" font-family="Consolas, monospace" font-size="10.5" fill="#ef7d7d">  for x2 in S:</text>
+
+          <text x="570" y="268" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#d8d5cc">Notice Tier 1 &amp; Tier 2: O(1) means jumping straight to a known slot; Amortized O(1) means O(1) with rare capacity doublings.</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 1 &mdash; The Complete Big-O Ladder You Need for the Final Exam:</strong> Every single Big-O expression in Lecture Part 6 belongs to one of these five boxes.
+        </div>
+      </figure>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 2: HOW LIST, TUPLE, DICT & NUMPY ACTUALLY SIT IN MEMORY       -->
+    <!-- ===================================================================== -->
+    <section id="chapter-2">
+      <h2>2. How <code>list</code>, <code>tuple</code>, <code>dict</code>, and <code>NumPy</code> Actually Sit in Memory</h2>
+
+      <p>
+        On <span class="citation">Slide 23</span> of Lecture Part 6, there is a giant table with 64 boxes comparing the Big-O speed and memory usage of a Python <code>list</code>, Python <code>tuple</code>, Python <code>dict</code>, and <code>NumPy array</code>. Please do <strong>not</strong> try to memorize that table row by row. Once you picture what each of those four containers actually looks like inside your computer's RAM, every single answer on Slide 23 becomes simple common sense.
+      </p>
+
+      <h3>Container 1: Python <code>list</code> &mdash; A Row of Pointer Arrows With Extra Empty Seats at the Right End (<span class="citation">Slides 11&ndash;13, 21, 23</span>)</h3>
+
+      <p>
+        Because a Python list lets you mix anything together &mdash; like <code>items = ["physics", "chemistry", 1997, 2000]</code> &mdash; Python cannot pack strings and integers of different sizes side-by-side inside the list itself. Instead, each Python value lives in its own separate box in memory (called a <code>PyObject</code>), and the <strong>list is simply a contiguous row of 8-byte memory addresses ("pointer arrows")</strong> pointing to those boxes.
+      </p>
+
+      <p>
+        Now picture that row of seats like a movie-theater bench where Python deliberately leaves a few <strong>empty spare seats on the far right end</strong>:
+      </p>
+
+      <p>
+        1. <strong>Reading or changing slot <em>i</em> (<code>items[2]</code> or <code>items[2] = 1999</code>) is <em>O</em>(1):</strong> Because every pointer arrow is the exact same width (8 bytes), Python jumps straight to <code>base_address + 2 &times; 8</code> in one instant step. Negative indices (<span class="citation">Slide 12</span>) just count backward from the end (<code>items[-1]</code> is the last item, <code>items[-2]</code> is second-to-last), and slicing <code>digits[2:4]</code> grabs start index <code>2</code> up to &mdash; <em>but NOT including</em> &mdash; stop index <code>4</code> (giving <code>[2, 3]</code>).
+      </p>
+
+      <p>
+        2. <strong>Adding or removing at the <em>right end</em> (<code>items.append(x)</code> and <code>items.pop()</code>) is <em>O</em>(1):</strong> Removing the last item (<code>items.pop()</code>) just erases the rightmost arrow &mdash; nobody else on the bench has to scoot over! Adding to the right end (<code>items.append(x)</code>) just sits the new arrow in the next empty spare seat on the right. What if all spare seats are full? Python buys a bigger bench (growing geometrically, e.g., doubling capacity from 8 seats to 16, then 32, then 64) and moves everyone over once. Because doublings happen so rarely, the average cost per <code>.append()</code> across many appends is <strong>Amortized <em>O</em>(1)</strong>.
+      </p>
+
+      <p>
+        3. <strong>Adding or removing at the <em>front or middle</em> (<code>items.pop(0)</code>, <code>items.insert(1, "brown")</code>, <code>del items[2]</code>, <code>items.remove(8)</code>) is <em>O</em>(<em>n</em>):</strong> Think about a packed bench with no empty space on the left! If the person in seat <code>0</code> leaves (<code>items.pop(0)</code>), everyone in seats <code>1, 2, 3, ..., n-1</code> has to stand up and scoot one seat to the left so there's no hole. If you have a million items, a million arrows shift &mdash; <strong><em>O</em>(<em>n</em>)</strong>!
+      </p>
+
+      <p>
+        4. <strong>Checking <code>if x in items:</code> (membership) is <em>O</em>(<em>n</em>):</strong> Because a list isn't sorted or indexed by value, Python has to walk down the bench checking seat <code>0</code>, seat <code>1</code>, seat <code>2</code>, all the way to the end.
+      </p>
+
+      <h3>Container 2: Python <code>tuple</code> &mdash; The Exact Same Row of Arrows, Locked in Concrete (<span class="citation">Slides 14&ndash;15, 21, 23</span>)</h3>
+
+      <p>
+        A <code>tuple</code> like <code>first_five = (1, 2, 3, 4, 5)</code> looks almost identical to a list in memory: it is also a row of pointer arrows to <code>PyObject</code> boxes, so indexing <code>first_five[2]</code> is still <strong><em>O</em>(1)</strong> and searching <code>x in first_five</code> is still <strong><em>O</em>(<em>n</em>)</strong>.
+      </p>
+
+      <p>
+        The difference is that a tuple is <strong>fixed-size and immutable</strong> (cannot be modified). Because a tuple will <em>never</em> grow, Python never allocates any empty spare seats at the end &mdash; making a tuple take <strong>slightly less memory</strong> than an equivalent list! And if you try to change a slot (<code>first_five[0] = 99</code>) or call <code>first_five.append(6)</code>, Python immediately refuses (<code>TypeError</code> for assignment; <code>AttributeError: 'tuple' object has no attribute 'append'</code> on <span class="citation">Slide 14</span>). If you ever need to add an item, <span class="citation">Slide 15</span> shows you have to build a brand-new list copy (<code>newlist = list(first_five)</code>), append to the list, and optionally copy back (<code>tuple(newlist)</code>) &mdash; both conversions copy all <em>n</em> pointers in <em>O</em>(<em>n</em>) time.
+      </p>
+
+      <h3>Container 3: Python <code>dict</code> &mdash; A Hash Table of Numbered P.O. Boxes (NOT a List of Tuples!) (<span class="citation">Slides 16, 21, 23</span>)</h3>
+
+      <p>
+        Here is one of the professor's favorite True/False traps in the entire course: <em>"Is a Python dictionary implemented as a list of <code>(key, value)</code> tuples?"</em>
+      </p>
+
+      <p>
+        The answer is <strong>NO (FALSE)!</strong> Think about what would happen if a <code>dict</code> with 1,000,000 stock tickers were stored as a list of tuples <code>[("AAPL", 150.25), ("AMD", 162.10), ..., ("IBM", 131.75)]</code>: every time you asked for <code>prices["IBM"]</code>, Python would have to scan tuple after tuple in <em>O</em>(<em>n</em>) time until it stumbled onto <code>"IBM"</code>!
+      </p>
+
+      <p>
+        Instead, a Python <code>dict</code> is a <strong>Hash Table</strong>. Think of a post office wall with numbered P.O. boxes, plus a magic formula called <code>hash(key)</code> that instantly turns any key string like <code>"IBM"</code> into a box number (say, Box #3). When you ask for <code>prices["IBM"]</code>, change <code>prices["IBM"] = 135.0</code>, delete <code>del prices["IBM"]</code>, or ask <code>if "IBM" in prices:</code>, Python runs <code>hash("IBM")</code> and walks <strong>straight to Box #3 in one single jump</strong> &mdash; <strong>Average <em>O</em>(1) constant time!</strong>
+      </p>
+
+      <p>
+        What is the catch? Two small trade-offs (<span class="citation">Slides 21 &amp; 23</span>):
+      </p>
+
+      <p>
+        First, to keep two different keys from landing in the same P.O. box too often, Python keeps lots of empty P.O. boxes on the wall and stores the full hash number alongside every key and value pointer &mdash; so a <code>dict</code> has <strong>very high memory overhead per element</strong> (the highest of all four containers!). Second, in the rare unlucky event where many keys happen to calculate to the exact same box number (called a <strong>hash collision</strong>), Python has to check those colliding keys one by one, giving a theoretical <strong>worst-case <em>O</em>(<em>n</em>)</strong> only under heavy collisions.
+      </p>
+
+      <h3>Container 4: <code>NumPy ndarray</code> &mdash; One Solid Block of Raw C Numbers With Zero Wrappers (<span class="citation">Slides 18&ndash;26</span>)</h3>
+
+      <p>
+        Why do quants love NumPy (<code>import numpy as np</code>)? Remember how a Python list of 1,000,000 floats actually allocates 1,000,000 pointer arrows pointing to 1,000,000 separate bloated <code>PyFloat</code> boxes scattered all over RAM? A <strong>NumPy <code>ndarray</code> throws away all the pointer arrows and object wrappers</strong>, packing raw 8-byte C <code>double</code> numbers right next to each other in one solid, fixed-size block of memory!
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1140 310" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Side by side memory view of Python list vs dict hash table vs NumPy contiguous block">
+          <text x="20" y="28" font-family="Segoe UI, sans-serif" font-size="15.5" font-weight="700" fill="#f0c36d">Three Visual Pictures That Unlock All 64 Cells of Slide 23</text>
+
+          <!-- Box 1: List / Tuple -->
+          <rect x="20" y="48" width="355" height="238" rx="6" fill="#181a20" stroke="#5fb3e4" stroke-width="1.6"/>
+          <text x="36" y="74" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="700" fill="#5fb3e4">Python list &amp; tuple (Pointer Bench)</text>
+          <rect x="36" y="92" width="60" height="32" fill="#162634" stroke="#5fb3e4"/><text x="66" y="112" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5">[0] ptr</text>
+          <rect x="96" y="92" width="60" height="32" fill="#162634" stroke="#5fb3e4"/><text x="126" y="112" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5">[1] ptr</text>
+          <rect x="156" y="92" width="60" height="32" fill="#162634" stroke="#5fb3e4"/><text x="186" y="112" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5">[2] ptr</text>
+          <rect x="216" y="92" width="70" height="32" fill="#222630" stroke="#6e7588" stroke-dasharray="4,3"/><text x="251" y="112" text-anchor="middle" font-family="Consolas, monospace" font-size="10" fill="#a8a59b">list spare</text>
+          <text x="36" y="150" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#d8d5cc">&bull; Can mix types (each ptr &rarr; a PyObject box).</text>
+          <text x="36" y="172" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#6fcf97">&bull; Index [i] is O(1); list.append is Amort. O(1).</text>
+          <text x="36" y="194" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#ef7d7d">&bull; list.pop(0) / insert(0, x) shifts all &rarr; O(n).</text>
+          <text x="36" y="216" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#ef7d7d">&bull; Searching <tspan font-family="Consolas, monospace">x in list</tspan> or <tspan font-family="Consolas, monospace">tuple</tspan> scans &rarr; O(n).</text>
+          <text x="36" y="238" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#f0c36d">&bull; Tuple has NO spare slots &amp; locks its pointers!</text>
+
+          <!-- Box 2: Dict Hash Table -->
+          <rect x="392" y="48" width="355" height="238" rx="6" fill="#181a20" stroke="#e06c6c" stroke-width="1.6"/>
+          <text x="408" y="74" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="700" fill="#e06c6c">Python dict (Hash Table P.O. Boxes)</text>
+          <rect x="408" y="92" width="322" height="32" rx="4" fill="#2a1b1d" stroke="#e06c6c"/>
+          <text x="569" y="112" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#eceae4">hash("IBM") &rarr; jumps straight to Bucket #3!</text>
+          <text x="408" y="150" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#ef7d7d">&bull; NOT a list of tuples!</text>
+          <text x="408" y="172" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#6fcf97">&bull; Lookup, insert, delete, <tspan font-family="Consolas, monospace">k in d</tspan>: ALL Avg O(1)!</text>
+          <text x="408" y="194" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#ef7d7d">&bull; Worst-case O(n) ONLY on hash collisions.</text>
+          <text x="408" y="216" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#f0c36d">&bull; VERY HIGH memory overhead (sparse buckets).</text>
+          <text x="408" y="238" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#d8d5cc">&bull; Keys MUST be immutable/hashable all way down.</text>
+
+          <!-- Box 3: NumPy Array -->
+          <rect x="764" y="48" width="356" height="238" rx="6" fill="#181a20" stroke="#4fa874" stroke-width="1.6"/>
+          <text x="780" y="74" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="700" fill="#6fcf97">NumPy ndarray (Solid C Memory Block)</text>
+          <rect x="780" y="92" width="80" height="32" fill="#15281e" stroke="#6fcf97"/><text x="820" y="112" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#6fcf97">139.87</text>
+          <rect x="860" y="92" width="80" height="32" fill="#15281e" stroke="#6fcf97"/><text x="900" y="112" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#6fcf97">140.12</text>
+          <rect x="940" y="92" width="80" height="32" fill="#15281e" stroke="#6fcf97"/><text x="980" y="112" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#6fcf97">141.05</text>
+          <rect x="1020" y="92" width="80" height="32" fill="#15281e" stroke="#6fcf97"/><text x="1060" y="112" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#6fcf97">138.90</text>
+          <text x="780" y="150" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#6fcf97">&bull; Same data type, VERY LOW memory overhead.</text>
+          <text x="780" y="172" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#6fcf97">&bull; Index [i] is O(1); C math <tspan font-family="Consolas, monospace">np.dot(w,x)</tspan> is O(n).</text>
+          <text x="780" y="194" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#ef7d7d">&bull; FIXED SIZE (zero spare seats)! <tspan font-family="Consolas, monospace">np.append</tspan> &amp;</text>
+          <text x="780" y="213" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#ef7d7d">  <tspan font-family="Consolas, monospace">np.delete</tspan> must copy the whole array &rarr; O(n)!</text>
+          <text x="780" y="238" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#f0c36d">&bull; <tspan font-family="Consolas, monospace">np.array(a)</tspan> copies; <tspan font-family="Consolas, monospace">np.asarray(a)</tspan> reuses!</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 2 &mdash; Look at the Surprising Contrast on Append:</strong> Appending to a Python <code>list</code> is <strong>Amortized <em>O</em>(1)</strong> (because lists keep spare seats on the right), whereas calling <code>np.append(arr, x)</code> on a NumPy array is <strong><em>O</em>(<em>n</em>)</strong> (because a NumPy block has fixed size with zero spare seats, so every append allocates a brand-new block and copies all <em>n</em> numbers!).
+        </div>
+      </figure>
+
+      <p>
+        Three quick NumPy details from <span class="citation">Slides 18&ndash;26</span> to keep in your pocket for True/False questions:
+      </p>
+
+      <p>
+        First, <strong>why is <code>np.dot(w, x)</code> so much faster than a Python <code>for</code> loop (<span class="citation">Slide 22</span>), even though both are <em>O</em>(<em>n</em>)?</strong> Because multiplying and adding <em>n</em> pairs of numbers still touches all <em>n</em> items, <code>np.dot(w, x)</code> is <strong>still <em>O</em>(<em>n</em>)</strong> in Big-O notation (never say it is <em>O</em>(1)!). It runs 50&ndash;100&times; faster in wall-clock time because the <em>n</em> multiplications happen inside compiled C directly on raw adjacent numbers instead of unboxing Python object pointers one by one in a slow Python loop.
+      </p>
+
+      <p>
+        Second, <strong>can a NumPy array hold Python objects (<span class="citation">Slide 18</span>)?</strong> Every item in a NumPy array must share the <em>same</em> declared data type (<code>dtype</code>), so normally all items are <code>float64</code> or <code>int64</code>. However, Slide 18 explicitly notes: <em>"NumPy arrays must be of the same data type, <strong>but this can include Python objects</strong>"</em> (by setting <code>dtype=object</code>, though you lose fast C math when you do!).
+      </p>
+
+      <p>
+        Third, <strong>what is the difference between <code>np.array(a)</code> and <code>np.asarray(a)</code> (<span class="citation">Slides 24&ndash;26</span>)?</strong> Look at these five tiny lines from Slide 25:
+      </p>
+
+<pre><code>import numpy as np
+
+a = np.array([1, 2, 3])
+b = np.array(a)          # Always copies by default! b is a brand-new array in RAM.
+print(a is b)            # Prints: False
+
+c = np.asarray(a)        # "Convert to array ONLY if it isn't one already!"
+print(a is c)            # Prints: True  (no copy made — c and a are the exact same object!)</code></pre>
+
+      <p>
+        Remember it straight from the English word <strong>"as"</strong>: <code>np.array(a)</code> says <em>"make me a fresh array copy"</em> (<code>copy=True</code> by default, so <code>a is b</code> is <code>False</code>), while <code>np.asarray(a)</code> says <em>"view this input as an array without copying if it's already an <code>ndarray</code>"</em> (so <code>a is c</code> is <code>True</code>).
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 3: EVERY MUTABILITY, NESTING & DICTIONARY-KEY TRAP            -->
+    <!-- ===================================================================== -->
+    <section id="chapter-3">
+      <h2>3. "Can You Make a List of Tuples? A Tuple of Lists?" &mdash; Every Nesting &amp; Mutability Question Answered Simply</h2>
+
+      <p>
+        You mentioned feeling like the exam could hit you with rapid-fire True/False puzzles like: <em>"Can you have a list of tuples?"</em>, <em>"Can you have a tuple of lists?"</em>, <em>"Can you modify a list inside a tuple?"</em>, or <em>"Can you use that as a dictionary key?"</em> Let's walk through all three cases with tiny, crystal-clear Python examples so you never have to guess.
+      </p>
+
+      <h3>Question 1: Can You Make a List of Tuples?</h3>
+      <p>
+        <strong>Yes, 100%!</strong> In fact, whenever you run a SQL query in Python (<code>rows = cursor.fetchall()</code>), Python hands you back a <strong>list of tuples</strong> &mdash; one tuple per database row:
+      </p>
+
+<pre><code>rows = [("GOOG", 717.01), ("IBM", 131.75)]
+
+rows.append(("C", 53.17))     # WORKS! The outer container is a mutable list.
+rows[0] = ("GOOG", 720.00)    # WORKS! We replaced slot 0 of the outer list with a new tuple.
+
+rows[0][1] = 725.00           # FAILS (TypeError)! rows[0] is a tuple, and tuple slots are locked!</code></pre>
+
+      <p>
+        Look how logical that is: the outer container (<code>rows</code>) is a <code>list</code>, so you can append to <code>rows</code>, delete from <code>rows</code>, or replace an entire slot <code>rows[0]</code>. Each inner item (<code>rows[0]</code>) is a <code>tuple</code>, so you cannot reach inside <code>rows[0]</code> and overwrite <code>rows[0][1]</code>.
+      </p>
+
+      <h3>Question 2: Can You Make a Tuple of Lists &mdash; And Can You Append to a List Inside a Tuple?</h3>
+      <p>
+        <strong>Yes, you CAN make a tuple of lists &mdash; AND yes, you CAN append to the list inside it!</strong> Almost everyone gets this wrong the first time they see it, until they picture the pointer arrows from Chapter 2. Read these four lines carefully:
+      </p>
+
+<pre><code>t = (["a", "e"], ["b", "c"])  # Legal! A 2-slot tuple whose arrows point to two list objects.
+
+t[0] = ["x", "y"]             # FAILS (TypeError)! You cannot point tuple slot 0 at a DIFFERENT list.
+
+t[0].append("i")              # WORKS!! Print t -> (['a', 'e', 'i'], ['b', 'c'])</code></pre>
+
+      <p>
+        Wait &mdash; <em>why</em> did <code>t[0].append("i")</code> work when tuples are supposed to be immutable?!
+      </p>
+
+      <p>
+        Picture a tuple as a <strong>locked glass display case holding two street-address cards</strong>: Card 0 says <em>"123 Main Street"</em> (where List A lives), and Card 1 says <em>"456 Oak Avenue"</em> (where List B lives). Because the glass case is locked, you can never swap Card 0 to say <em>"999 Elm Street"</em> &mdash; that's why <code>t[0] = ["x", "y"]</code> fails! <strong>However, the house at 123 Main Street is still a normal mutable Python list!</strong> Walking over to 123 Main Street and putting a new sofa inside that house (<code>t[0].append("i")</code>) does <em>not</em> change the street address written on Card 0 inside the tuple!
+      </p>
+
+      <h3>Question 3: Which Ones Are Allowed to Be Dictionary Keys (or Inside a <code>set</code>)?</h3>
+
+      <p>
+        Now here is the golden punchline that ties Question 1 and Question 2 together. Remember how a Python <code>dict</code> (and a Python <code>set</code>) finds items using <code>hash(key)</code> to jump straight to a P.O. box number?
+      </p>
+
+      <p>
+        Think about what disaster would happen if a key's contents could change <em>after</em> you put it into P.O. Box #3: its hash number would change to Box #7, and Python would never be able to find your key again! To prevent that disaster, Python enforces <strong>one strict rule for dictionary keys and set elements</strong>:
+      </p>
+
+      <div class="callout exam-tip">
+        <div class="callout-title">The One-Sentence Dictionary-Key &amp; Set-Element Rule ("Hashability")</div>
+        An object can be a <code>dict</code> key (or inside a <code>set</code>) <strong>if and only if it is immutable all the way down</strong> &mdash; meaning a tuple is allowed as a dictionary key <strong>only when every single item inside that tuple is ALSO immutable!</strong>
+      </div>
+
+      <p>
+        Test that one-sentence rule on every combination and watch how effortlessly it gives the exact right answer:
+      </p>
+
+<pre><code>d = {}
+
+# 1. Plain tuple of strings/numbers -> immutable all the way down -> ALLOWED as key!
+d[("AAPL", "2026-11-02")] = 150.25      # WORKS! Great for composite (Symbol, Date) keys!
+
+# 2. List of tuples -> outer container is a mutable list -> FORBIDDEN as key!
+d[[("AAPL", 1), ("IBM", 2)]] = "bad"    # TypeError: unhashable type: 'list'
+
+# 3. Tuple of lists -> inner items are mutable lists -> FORBIDDEN as key!
+t = (["a", "e"], ["b", "c"])
+d[t] = "also bad!"                      # TypeError: unhashable type: 'list'
+
+# 4. What about dictionary VALUES? Dictionary values aren't hashed — ANYTHING is allowed!
+letters = {"vowel": ["a", "e"], "consonant": ["b", "c"]}  # Slide 16: list VALUES are fine!
+letters["consonant"].append("h")                          # WORKS!</code></pre>
+
+      <h3>Two Handy Helpers From <code>collections</code>: <code>defaultdict</code> &amp; <code>namedtuple</code> (<span class="citation">Slides 27&ndash;28</span>)</h3>
+
+      <p>
+        Lecture Part 6 wraps up Python containers with two super-clean tools from Python's built-in <code>collections</code> module:
+      </p>
+
+      <p>
+        <strong>1. <code>defaultdict</code> (<span class="citation">Slide 27</span>) &mdash; A Dictionary That Automatically Creates Missing Keys:</strong> With a normal dictionary <code>d = {}</code>, running <code>d["AAPL"] += 1</code> crashes with a <code>KeyError</code> the first time you see <code>"AAPL"</code> because <code>"AAPL"</code> isn't in <code>d</code> yet. With <code>defaultdict</code>, you hand it a <strong>zero-argument factory function</strong> (like <code>int</code>, which produces <code>0</code>, or <code>list</code>, which produces <code>[]</code>). Whenever you touch a missing key, it automatically calls that factory function to create the starting value for you:
+      </p>
+
+<pre><code>from collections import defaultdict
+
+counts = defaultdict(int)          # Missing keys automatically start at int() -> 0
+counts["AAPL"] += 1                # No KeyError! Creates "AAPL": 0, then adds 1 -> 1
+
+groups = defaultdict(list)         # Missing keys automatically start at list() -> []
+groups["Tech"].append("NVDA")      # Creates "Tech": [], then appends "NVDA"!
+
+hundreds = defaultdict(lambda: 100) # Need a custom starting number like 100? Wrap in lambda!
+
+# WATCH THE EXAM TRAP:
+# wrong = defaultdict(0)           # TypeError! 0 is a number, NOT a callable function!</code></pre>
+
+      <p>
+        <strong>2. <code>namedtuple</code> (<span class="citation">Slide 28</span>) &mdash; A Lightweight Tuple Whose Slots Also Have Names:</strong> A plain tuple like <code>q = ("AAPL", 150.25, 32000000)</code> is fast and tiny in memory, but remembering whether <code>q[1]</code> or <code>q[2]</code> was price vs. volume gets confusing. A regular Python <code>class</code> gives you nice names like <code>q.price</code>, <em>but</em> every regular class instance secretly stores an entire hash-table dictionary (<code>__dict__</code>) inside itself &mdash; wasting lots of RAM! <code>namedtuple</code> gives you both advantages at once:
+      </p>
+
+<pre><code>from collections import namedtuple
+
+Quote = namedtuple("Quote", ["ticker", "price", "volume"])
+q = Quote("AAPL", 150.25, 32000000)
+
+print(q.ticker, q.price)   # Read by name:  AAPL 150.25
+print(q[0], q[1])          # Or by index:   AAPL 150.25
+# q.price = 155.00         # AttributeError! Still an immutable tuple (no __dict__, tiny RAM, hashable!)</code></pre>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 4: FOCUSED RETRIEVAL DRILL ON BIG-O & CONTAINERS              -->
+    <!-- ===================================================================== -->
+    <section id="chapter-4">
+      <h2>4. Quick Practice Drill: Test Your Big-O &amp; Container Intuition</h2>
+
+      <div class="widget-box" data-mcq>
+        <div class="widget-header">
+          <span class="widget-title">Concept Check 1 &middot; Tuple of Lists Mutability vs. Dictionary Key</span>
+        </div>
+        <div class="mcq-question">
+          Given <code>record = ("AAPL", [150.25, 151.10])</code>, what happens when you run <code>record[1].append(152.00)</code> and then run <code>prices[record] = 1</code>?
+        </div>
+        <div class="mcq-options">
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="A tuple locks its own pointer cards, so record[1] cannot be pointed to a new list, but the existing list at record[1] can still be appended to in place!">
+            Both lines raise TypeError immediately because tuples prevent any mutation of nested list objects.
+          </button>
+          <button type="button" class="mcq-option" data-correct="true"
+                  data-explain="record[1].append(152.00) mutates the inner list without changing the tuple's pointer card; then prices[record] = 1 tries to hash record and raises TypeError: unhashable type: 'list'!">
+            Appending mutates the inner list successfully, but dictionary insertion raises TypeError for unhashable list.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="record[1] is a list (so .append exists), and Python checks every item inside a tuple when hashing it for a dictionary key.">
+            Appending raises AttributeError on the tuple, while dictionary insertion succeeds because outer tuple hashes.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="A tuple is only hashable when every single object inside it is also immutable/hashable.">
+            Both lines succeed without error because Python hashes only the outer immutable tuple container.
+          </button>
+        </div>
+        <div class="tf-feedback"></div>
+      </div>
+
+      <div class="widget-box" data-mcq>
+        <div class="widget-header">
+          <span class="widget-title">Concept Check 2 &middot; Comparing Big-O Across <code>list</code>, <code>dict</code>, and <code>NumPy</code> (Slide 23)</span>
+        </div>
+        <div class="mcq-question">
+          Which line accurately states the Big-O speed of Python <code>list</code>, Python <code>dict</code>, and <code>NumPy</code> arrays from Slide 23?
+        </div>
+        <div class="mcq-options">
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="Searching 'x in list' walks the whole list in O(n), dict lookup jumps by hash in Avg O(1), and np.append copies the fixed block in O(n).">
+            List membership takes O(1), dictionary lookup takes O(n), and NumPy append takes amortized O(1).
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="list.pop(0) shifts n-1 items in O(n), 'k in dict' jumps by hash in Avg O(1), and NumPy indexing is O(1).">
+            List front pop takes O(1), dictionary membership takes O(n), and NumPy indexing takes O(n).
+          </button>
+          <button type="button" class="mcq-option" data-correct="true"
+                  data-explain="Lists keep spare slots on the right (Amortized O(1) append), dicts use a hash table (Avg O(1) lookup), and fixed-size NumPy arrays must allocate and copy on np.append (O(n))!">
+            List append takes amortized O(1), dictionary lookup takes O(1), and NumPy append takes O(n).
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="Inserting in the middle of a list shifts items in O(n), dict delete is Avg O(1), and sorting takes O(n log n).">
+            List middle insert takes O(1), dictionary delete takes O(n), and NumPy sort takes O(n).
+          </button>
+        </div>
+        <div class="tf-feedback"></div>
+      </div>
+
+      <div class="widget-box" data-mcq>
+        <div class="widget-header">
+          <span class="widget-title">Concept Check 3 &middot; <code>np.array()</code> vs. <code>np.asarray()</code> (Slides 25&ndash;26)</span>
+        </div>
+        <div class="mcq-question">
+          If <code>a = np.array([1, 2, 3])</code>, <code>b = np.array(a)</code>, and <code>c = np.asarray(a)</code>, what does <code>print(a is b, a is c)</code> display?
+        </div>
+        <div class="mcq-options">
+          <button type="button" class="mcq-option" data-correct="true"
+                  data-explain="np.array() copies by default (copy=True), so b is a brand-new array (a is b == False); np.asarray() reuses an existing ndarray without copying (a is c == True).">
+            False True because array copies by default while asarray reuses existing matching ndarrays.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="That flips the two! np.array() copies by default, while np.asarray() avoids unnecessary copies.">
+            True False because array reuses memory while asarray allocates independent contiguous array buffers.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="np.array(a) makes an independent copy unless you explicitly pass copy=False.">
+            True True because both functions return views without copying any existing NumPy objects.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="np.asarray(a) returns 'a' itself when 'a' is already a NumPy ndarray.">
+            False False because both functions always duplicate underlying C float buffers in memory.
+          </button>
+        </div>
+        <div class="tf-feedback"></div>
+      </div>
+
+      <div class="widget-box" data-tf-gauntlet data-title="Lesson 6A True/False Gauntlet: Big-O, NumPy &amp; Container Mutability (16 Questions)">
+        <div class="tf-item" data-answer="false"
+             data-explain="A Python dict is a Hash Table (Avg O(1) lookup), NOT a list of (key, value) tuples (which would take O(n) to search)."
+             data-cite="Part 6, Slides 21 &amp; 23">
+          <div class="tf-statement">Internally in Python, a <code>dict</code> is implemented as a list of <code>(key, value)</code> tuples.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="A list can hold any object, including immutable tuples — e.g. [('GOOG', 717.01), ('IBM', 131.75)]."
+             data-cite="Part 6, Slides 11 &amp; 47">
+          <div class="tf-statement">Python allows you to create a list of tuples, append new tuples to that list, and replace an entire tuple at index <code>0</code> with another tuple.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="The tuple locks which list object slot 0 points to, but calling t[0].append(5) mutates that inner list in place without changing the pointer inside the tuple!"
+             data-cite="Part 6, Slides 14 &amp; 21">
+          <div class="tf-statement">If <code>t = ([1, 2], [3, 4])</code> is a tuple of two lists, calling <code>t[0].append(5)</code> succeeds and changes <code>t</code> to <code>([1, 2, 5], [3, 4])</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="A tuple is only hashable if all of its elements are ALSO hashable! Because lists are mutable, ([1, 2], [3, 4]) raises TypeError: unhashable type: 'list' when used as a dict key."
+             data-cite="Part 6, Slides 21 &amp; 28">
+          <div class="tf-statement">A tuple of lists such as <code>([1, 2], [3, 4])</code> can be used as a key in a Python dictionary because the outer container is a tuple.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Strings and integers are immutable all the way down, making ('AAPL', '2026-11-02') 100% hashable and valid as a dictionary key."
+             data-cite="Part 6, Slides 16 &amp; 28">
+          <div class="tf-statement">A tuple of strings and numbers such as <code>("AAPL", "2026-11-02")</code> is hashable and can be used as a dictionary key.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Only dictionary KEYS must be hashable. Dictionary VALUES can be mutable lists, as shown on Slide 16 with letters['consonant'].append('h')."
+             data-cite="Part 6, Slide 16">
+          <div class="tf-statement">A Python dictionary can store mutable lists as its values, and you can append directly to one via <code>d[key].append(item)</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Slide 10: Sorting first (max_distance_3) is O(n log n); walking through S once tracking min_x and max_x (max_distance_2) is the optimal O(n) solution!"
+             data-cite="Part 6, Slides 8&ndash;10">
+          <div class="tf-statement">In Lecture Part 6's maximum-distance benchmark, sorting the set with <code>sorted(S)</code> first is faster in Big-O complexity than scanning once for <code>min_x</code> and <code>max_x</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Lists reserve extra slots on the right (Amortized O(1) append), whereas popping or inserting at index 0 shifts all remaining n-1 pointers in O(n) time."
+             data-cite="Part 6, Slides 21 &amp; 23">
+          <div class="tf-statement">On a Python <code>list</code>, <code>append(x)</code> and <code>pop()</code> from the right end run in (amortized) <em>O</em>(1) time, while <code>pop(0)</code> and <code>insert(0, x)</code> at the front take <em>O</em>(<em>n</em>) time.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Slide 23: 'x in container' is Avg O(1) ONLY for hash tables (dict and set). For a list, tuple, or NumPy array, 'x in container' scans element-by-element in O(n) time!"
+             data-cite="Part 6, Slide 23">
+          <div class="tf-statement">Checking membership with <code>x in container</code> runs in average <em>O</em>(1) time on Python lists, tuples, and NumPy arrays.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slides 18, 22, 23: NumPy arrays have fixed size with zero spare capacity, so np.append() and np.delete() allocate a brand-new array and copy all n elements in O(n) time."
+             data-cite="Part 6, Slides 18, 22 &amp; 23">
+          <div class="tf-statement">Appending to a NumPy array with <code>np.append()</code> takes <em>O</em>(<em>n</em>) time because a brand-new array must be allocated and copied.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Slide 22: Vectorized NumPy math like np.dot(w, x) is still O(n) in Big-O (it still multiplies n elements) — it is simply executed in fast compiled C instead of a slow Python loop."
+             data-cite="Part 6, Slide 22">
+          <div class="tf-statement">Replacing a Python <code>for</code> loop with vectorized <code>np.dot(w, x)</code> changes the Big-O time complexity of a length-<em>n</em> dot product from <em>O</em>(<em>n</em>) to <em>O</em>(1).</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 18 explicitly states: 'NumPy arrays must be of the same data type, but this can include Python objects' (dtype=object)."
+             data-cite="Part 6, Slide 18">
+          <div class="tf-statement">Every element of a NumPy <code>ndarray</code> must share the same data type, though that data type is allowed to be generic Python objects (<code>dtype=object</code>).</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 21: Hash table lookup/insert/delete are Average O(1), degrading to O(n) in the worst case only when keys collide onto the same bucket."
+             data-cite="Part 6, Slide 21">
+          <div class="tf-statement">Looking up a key in a Python <code>dict</code> takes average <em>O</em>(1) time, with a worst case of <em>O</em>(<em>n</em>) under hash collisions.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 23: Sparse hash buckets + stored hashes give Python dict 'Very high' per-element memory overhead, whereas NumPy's dense C block has 'Very low' overhead."
+             data-cite="Part 6, Slide 23">
+          <div class="tf-statement">A Python <code>dict</code> has higher per-element memory overhead than a Python <code>list</code>, <code>tuple</code>, or NumPy <code>ndarray</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Slide 27: defaultdict requires a callable factory function like defaultdict(int) or defaultdict(lambda: 0). Passing 0 directly raises TypeError: first argument must be callable!"
+             data-cite="Part 6, Slide 27">
+          <div class="tf-statement">Writing <code>d = defaultdict(0)</code> validly creates a <code>defaultdict</code> whose missing keys start at zero.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 28: namedtuple subclasses tuple, stores values directly without a per-instance __dict__, is immutable, and lets you read fields by name (q.price) or index (q[1])."
+             data-cite="Part 6, Slide 28">
+          <div class="tf-statement">A <code>collections.namedtuple</code> instance uses far less memory than a regular Python class instance because it has no per-object <code>__dict__</code> and is immutable like a tuple.</div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="lesson-footer">
+      <div class="ask-teacher-box">
+        <strong>Next Up &mdash; Let's Walk Line-by-Line Through Your Real Code!</strong><br>
+        Now that Big-O and Python containers make intuitive sense, head straight into <a href="0006b-quiz2-stack-and-queue-walkthrough.html"><strong>Lesson 6B: Complete Line-by-Line Walkthrough of Quiz 2 (<code>fre_stack.py</code>, <code>fre_queue.py</code> &amp; <code>quiz2.py</code>)</strong></a>, and then <a href="0006c-hw5-yfinance-eodhd-and-sqlite-walkthrough.html"><strong>Lesson 6C: Complete Line-by-Line Walkthrough of Homework 5 (<code>hw5.py</code> &amp; Sample Final Q10)</strong></a>. Ask me in chat anytime if even a single sentence feels fuzzy!
+      </div>
+    </footer>
+
+  </main>
+
+  <script src="../assets/exam-widgets.js"></script>
+</body>
+</html>

@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lecture 5 Retaught &mdash; Lab 2: HiveQL, External vs. Managed Tables &amp; Python pyodbc</title>
+  <link rel="stylesheet" href="../assets/tufte-course.css">
+</head>
+<body>
+  <nav class="course-nav">
+    <span class="brand">NYU FRE 7831 &middot; Lecture 5 / Lab 2 Complete Guide</span>
+    <div class="nav-links">
+      <a href="0001-market-data-and-json.html">Part 1</a>
+      <a href="0002-relational-db-sqlite-drill.html">Part 2</a>
+      <a href="0003-lab1-quiz1-drill.html">Part 3</a>
+      <a href="0004-big-data-hadoop-mapreduce.html">Part 4</a>
+      <a href="0005-lab2-hive-sql-and-pyodbc.html"><strong>Part 5: Lab 2 (Hive &amp; pyodbc)</strong></a>
+      <a href="../reference/05-lab2-hive-sql-pyodbc.html">Printable Cheat Sheet 05</a>
+      <a href="../All%20lectures/Part5_Lab2_Hadoop_Hive_DBeaver%20(2).pdf">Original Slides (PDF)</a>
+    </div>
+  </nav>
+
+  <header style="margin-bottom: 2.5rem;">
+    <p class="eyebrow">Lecture 5 / Lab 2 Retaught &middot; High-Yield Scope Filter + Sample Final Q8 + Lab 2 Python Assignment</p>
+    <h1 style="font-size: 2.45rem;">Querying Hadoop with HiveQL and Python <code>pyodbc</code></h1>
+    <p class="subtitle" style="font-size: 1.18rem; max-width: 98ch;">
+      Ninety-nine slides look intimidating until you realize seventy of them are AWS, Docker, and macOS/Windows driver installation screenshots. Let's strip away every ounce of setup boilerplate and master the exact 25% of Lecture 5 that actually appears on the closed-book final exam and powers your Lab 2 assignment.
+    </p>
+  </header>
+
+  <main class="lesson-prose">
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 1: SCOPE CHECK & 2-MINUTE ARCHITECTURE SAFETY NET             -->
+    <!-- ===================================================================== -->
+    <section id="chapter-1">
+      <h2>1. Checking Your Instinct: What Is Actually Testable in Lecture 5 (Slides 6&ndash;10 Overview)</h2>
+
+      <p>
+        Your instinct about this 99-slide deck is 90% spot-on. Almost seventy slides in <em>Part 5: Lab 2</em> are pure one-time "ClickOps" installation guides: clicking through the AWS EC2 launch wizard (Slides 12&ndash;28), installing Docker and running bash health checks (Slides 29&ndash;49), clicking through Windows or macOS ODBC driver managers and fixing Homebrew paths (Slides 64&ndash;71, 73&ndash;86, 89&ndash;91), and shutting down EC2 containers (Slides 94&ndash;99). None of that operating-system plumbing belongs on a closed-book handwritten exam.
+      </p>
+
+      <p>
+        There are only <strong>three small additions</strong> you want to add to your "Slides 50&ndash;60 and 90+" study window so nothing catches you off guard:
+      </p>
+
+      <p>
+        First, <strong>don't stop at Slide 60 &mdash; read through Slide 63!</strong> Slides 61&ndash;63 (Section 6, <em>Queries and Financial Interpretation</em>) contrast <code>LEFT JOIN</code> against <code>INNER JOIN</code> on stock prices and dividends, and <strong>Slide 63 hands you the exact SQL query required for Part 2 of the Lab 2 assignment</strong> (finding the top 10 stocks that paid dividends in all 26 years from 2000 through 2025). Second, <strong>Slides 72 and 87&ndash;88</strong> (tucked inside the Windows/macOS ODBC walkthroughs) contain the exact 8-line <code>pyodbc</code> cursor template you use to pull Hive rows into Python. Third, <strong>Slides 6&ndash;10</strong> contain five crisp architectural facts about how DBeaver, Python, HiveServer2, PostgreSQL, and HDFS fit together &mdash; prime territory for the exam's 40 True/False questions. Let's lock in that architecture in two minutes before diving into the SQL.
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1120 390" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Lab 2 Hadoop, HiveServer2, PostgreSQL Metastore, and HDFS Architecture">
+          <defs>
+            <marker id="arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#7aa2f7"/>
+            </marker>
+            <marker id="arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#6fcf97"/>
+            </marker>
+            <marker id="arr-gold" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#f0c36d"/>
+            </marker>
+          </defs>
+
+          <!-- Left Box: Your Laptop -->
+          <rect x="18" y="25" width="275" height="340" rx="8" fill="#181a20" stroke="#434857" stroke-width="1.8"/>
+          <text x="155" y="55" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#e06c6c">YOUR LAPTOP (SQL CLIENTS)</text>
+
+          <!-- DBeaver -->
+          <rect x="38" y="78" width="235" height="92" rx="6" fill="#222630" stroke="#7aa2f7" stroke-width="1.6"/>
+          <text x="155" y="103" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="700" fill="#7aa2f7">DBeaver SQL Editor</text>
+          <text x="155" y="123" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#d8d5cc">Uses Apache Hive 2 <tspan font-weight="700" fill="#eceae4">JDBC</tspan> Driver</text>
+          <text x="155" y="143" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#a8a59b">jdbc:hive2://EC2_IP:10000/fre7831</text>
+
+          <!-- Python pyodbc -->
+          <rect x="38" y="190" width="235" height="95" rx="6" fill="#222630" stroke="#6fcf97" stroke-width="1.6"/>
+          <text x="155" y="215" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="700" fill="#6fcf97">Python Assignment Script</text>
+          <text x="155" y="235" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#d8d5cc">Uses <tspan font-family="Consolas, monospace">pyodbc</tspan> + Hive <tspan font-weight="700" fill="#eceae4">ODBC</tspan> DSN</text>
+          <text x="155" y="255" text-anchor="middle" font-family="Consolas, monospace" font-size="10.8" fill="#a8a59b">conn.cursor() &rarr; fetchall()</text>
+
+          <!-- scp upload -->
+          <rect x="38" y="302" width="235" height="46" rx="5" fill="#20232b" stroke="#5b6175" stroke-width="1.2"/>
+          <text x="155" y="329" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" fill="#a8a59b">scp stocks.tar (SSH TCP 22)</text>
+
+          <!-- Arrows Across Network to EC2 -->
+          <line x1="273" y1="124" x2="425" y2="150" stroke="#7aa2f7" stroke-width="2.4" marker-end="url(#arr-blue)"/>
+          <text x="350" y="122" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" font-weight="700" fill="#7aa2f7">JDBC #1 (TCP 10000)</text>
+
+          <line x1="273" y1="236" x2="425" y2="190" stroke="#6fcf97" stroke-width="2.4" marker-end="url(#arr-green)"/>
+          <text x="350" y="232" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" font-weight="700" fill="#6fcf97">ODBC Path (TCP 10000)</text>
+
+          <!-- Right Box: AWS EC2 Ubuntu + 6 Docker Containers -->
+          <rect x="415" y="25" width="685" height="340" rx="8" fill="#181a20" stroke="#434857" stroke-width="1.8"/>
+          <text x="757" y="55" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#f0c36d">AWS EC2 INSTANCE (UBUNTU + 6 DOCKER CONTAINERS)</text>
+
+          <!-- HiveServer2 Hub -->
+          <rect x="432" y="115" width="215" height="125" rx="6" fill="#2a1d20" stroke="#e06c6c" stroke-width="2"/>
+          <text x="539" y="142" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#ef7d7d">HiveServer2 (Port 10000)</text>
+          <text x="539" y="164" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#eceae4">Accepts HiveQL queries,</text>
+          <text x="539" y="182" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#eceae4">looks up schema in Metastore,</text>
+          <text x="539" y="200" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#eceae4">executes MapReduce over HDFS,</text>
+          <text x="539" y="218" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#6fcf97">returns rows to client.</text>
+
+          <!-- Arrow Hive -> Postgres Metastore -->
+          <line x1="647" y1="142" x2="732" y2="112" stroke="#f0c36d" stroke-width="2.2" marker-end="url(#arr-gold)"/>
+          <text x="690" y="112" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" font-weight="700" fill="#f0c36d">JDBC #2</text>
+
+          <!-- PostgreSQL 15 Metastore -->
+          <rect x="738" y="72" width="340" height="84" rx="6" fill="#292214" stroke="#f0c36d" stroke-width="1.8"/>
+          <text x="908" y="96" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="700" fill="#f0c36d">PostgreSQL 15 (Hive Metastore ONLY!)</text>
+          <text x="908" y="116" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#eceae4">Stores catalog metadata: DB &amp; table names,</text>
+          <text x="908" y="134" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#ef7d7d" font-weight="600">column types &amp; HDFS paths &mdash; ZERO stock rows!</text>
+
+          <!-- Arrow Hive -> HDFS -->
+          <line x1="647" y1="190" x2="732" y2="215" stroke="#6fcf97" stroke-width="2.2" marker-end="url(#arr-green)"/>
+          <text x="690" y="220" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" font-weight="700" fill="#6fcf97">Reads/Writes</text>
+
+          <!-- HDFS NameNode + DataNode -->
+          <rect x="738" y="172" width="340" height="102" rx="6" fill="#15261d" stroke="#6fcf97" stroke-width="1.8"/>
+          <text x="908" y="196" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="700" fill="#6fcf97">HDFS (NameNode :9870 + DataNode)</text>
+          <text x="908" y="216" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#eceae4">Stores the actual 10.9M price &amp; 139K dividend rows!</text>
+          <text x="908" y="236" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#a8a59b">/user/hive/stocks/prices &amp; /dividends</text>
+          <text x="908" y="254" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#a8a59b">/user/hive/warehouse/ (managed tables)</text>
+
+          <!-- YARN + Local MapReduce -->
+          <rect x="738" y="288" width="340" height="58" rx="6" fill="#222630" stroke="#7e8599" stroke-width="1.4"/>
+          <text x="908" y="311" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#d8d5cc">YARN (:8088 ResourceManager + NodeManager)</text>
+          <text x="908" y="330" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#a8a59b">Hive engine = MapReduce (<tspan font-family="Consolas, monospace">mr</tspan>, local mode in Lab 2)</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 1 &mdash; Slides 6&ndash;10 Architecture in One Glance:</strong> Notice the clean separation between <em>metadata</em> and <em>data</em>. PostgreSQL holds <strong>only</strong> the Hive Metastore dictionary (what columns exist and where the files live). HDFS holds the actual CSV data blocks. Clients never query PostgreSQL or HDFS directly for SQL &mdash; both DBeaver (via <strong>JDBC</strong>) and Python <code>pyodbc</code> (via <strong>ODBC</strong>) talk to <strong>HiveServer2 on TCP port 10000</strong>.
+        </div>
+      </figure>
+
+      <p>
+        Keep two classic True/False distinctions from Figure 1 in your back pocket. First, if an exam statement claims that <em>"In Lab 2, PostgreSQL stores the 10.9 million stock price rows while Hive stores the table metadata,"</em> you immediately mark it <strong>False</strong>: <strong>PostgreSQL 15 is only the Hive Metastore</strong> (storing database definitions, column types, and HDFS paths), whereas <strong>HDFS</strong> stores the actual data blocks (<span class="citation">Part 5, Slides 6 &amp; 9</span>). Second, notice Slide 10's title: <em>"Two JDBC connections and one ODBC path."</em> Java-based tools speak <strong>JDBC</strong> (DBeaver &rarr; HiveServer2 on port 10000, and Hive &rarr; PostgreSQL metastore internally), whereas Python's <code>pyodbc</code> library speaks <strong>ODBC</strong> through a locally configured Data Source Name (<strong>DSN</strong>) to that exact same HiveServer2 port 10000 (<span class="citation">Part 5, Slide 10</span>).
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 2: HIVE DDL, EXTERNAL VS MANAGED TABLES, SAMPLE FINAL Q8      -->
+    <!-- ===================================================================== -->
+    <section id="chapter-2">
+      <h2>2. How Hive Turns Raw HDFS Text Files Into SQL Tables (Slides 50&ndash;58 &amp; Sample Final Q8)</h2>
+
+      <p>
+        Think back to Lecture 4's core Hadoop philosophy: <strong>Schema-on-Read</strong>. When you upload <code>stocks.tar</code> and load it into HDFS, Hadoop does not parse a single comma or validate a single float. It simply drops raw comma-separated text files into two HDFS folders: <code>/user/hive/stocks/prices</code> (10.9 million daily price lines) and <code>/user/hive/stocks/dividends</code> (139,000 cash dividend lines). At that moment, HDFS just sees raw byte blocks.
+      </p>
+
+      <p>
+        So how do you run SQL queries over raw text files without importing them into a traditional database? That is what <strong>Apache Hive</strong> does. When you open DBeaver, create the schema <code>CREATE DATABASE IF NOT EXISTS fre7831;</code> (<span class="citation">Slide 50</span>), and run <code>dbeaver_create_tables.sql</code> (<span class="citation">Slides 52&ndash;53</span>), you are giving Hive's PostgreSQL Metastore a pair of "translator glasses" (a <strong>SerDe</strong> &mdash; Serializer/Deserializer): <em>"Whenever someone queries <code>fre7831.stock_prices</code>, go read every text file sitting inside the HDFS folder <code>/user/hive/stocks/prices</code>, split each line on commas, and interpret the nine pieces as exchange, symbol, trade_date, open, high, low, close, adj_close, and volume."</em>
+      </p>
+
+      <p>
+        Look closely at the exact Hive DDL from Slide 53, because <strong>Sample Final Question 8</strong> tests this exact syntax word-for-word:
+      </p>
+
+<pre><code>-- 1. External tables pointing at existing raw CSV folders in HDFS (Slide 53)
+CREATE EXTERNAL TABLE fre7831.stock_prices (
+    stock_exchange STRING,
+    stock_symbol   STRING,
+    trade_date     STRING,
+    open           FLOAT,
+    high           FLOAT,
+    low            FLOAT,
+    close          FLOAT,
+    adj_close      FLOAT,
+    volume         INT,
+    CONSTRAINT pk_stock_prices
+        PRIMARY KEY (stock_symbol, trade_date)
+        DISABLE NOVALIDATE RELY
+)
+ROW FORMAT DELIMITED
+FIELDS TERMINATED BY ','
+STORED AS TEXTFILE
+LOCATION 'hdfs://namenode:8020/user/hive/stocks/prices';
+
+CREATE EXTERNAL TABLE fre7831.stock_dividends (
+    stock_exchange STRING,
+    stock_symbol   STRING,
+    dividend_date  STRING,
+    dividends      FLOAT
+)
+ROW FORMAT DELIMITED
+FIELDS TERMINATED BY ','
+STORED AS TEXTFILE
+LOCATION 'hdfs://namenode:8020/user/hive/stocks/dividends';</code></pre>
+
+      <p>
+        Every clause at the bottom of that <code>CREATE</code> statement is a dead giveaway that you are looking at <strong>HiveQL on Hadoop</strong> rather than SQLite or PostgreSQL:
+      </p>
+
+      <p>
+        First, look at the data types: Hive uses <code>STRING</code> and <code>FLOAT</code> and <code>INT</code> (whereas SQLite uses <code>TEXT</code> and <code>REAL</code>). Notice that <code>trade_date</code> and <code>dividend_date</code> are stored as ISO <code>STRING</code>s like <code>'2024-02-08'</code>! Because ISO dates are formatted <code>YYYY-MM-DD</code>, Hive's built-in <code>YEAR(trade_date)</code> function can extract the year, and alphabetical string sorting matches chronological date order. Second, look at the three storage clauses: <code>ROW FORMAT DELIMITED FIELDS TERMINATED BY ','</code> tells Hive's SerDe that columns are comma-separated; <code>STORED AS TEXTFILE</code> says the underlying HDFS blocks are plain text rather than binary; and <code>LOCATION '...'</code> points directly at the HDFS directory (note that Hive points <code>LOCATION</code> at a <strong>directory</strong> of files, never a single <code>.csv</code> filename!).
+      </p>
+
+      <p>
+        Third &mdash; and this is one of Slide 55 and Slide 58's sharpest exam concepts &mdash; why does <code>stock_prices</code> say <code>CREATE EXTERNAL TABLE</code> while <code>stock_yearly_aggregates</code> says <code>CREATE TABLE</code> (without the word <code>EXTERNAL</code>)? And what on earth does <code>DISABLE NOVALIDATE RELY</code> mean?
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1100 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="External Hive Table versus Managed Hive Table lifecycle on DROP TABLE">
+          <!-- Left Card: EXTERNAL TABLE -->
+          <rect x="20" y="18" width="520" height="264" rx="8" fill="#181a20" stroke="#6fcf97" stroke-width="1.8"/>
+          <text x="280" y="48" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="15.5" font-weight="700" fill="#6fcf97">EXTERNAL TABLE (stock_prices, stock_dividends)</text>
+          <text x="280" y="72" text-anchor="middle" font-family="Consolas, monospace" font-size="12" fill="#a8a59b">CREATE EXTERNAL TABLE ... LOCATION '/user/hive/stocks/prices'</text>
+
+          <rect x="45" y="95" width="210" height="78" rx="6" fill="#292214" stroke="#f0c36d" stroke-width="1.5"/>
+          <text x="150" y="122" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#f0c36d">Metastore Definition</text>
+          <text x="150" y="144" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#ef7d7d">DELETED on DROP TABLE</text>
+
+          <rect x="295" y="95" width="220" height="78" rx="6" fill="#15261d" stroke="#6fcf97" stroke-width="1.8"/>
+          <text x="405" y="122" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#6fcf97">Raw HDFS CSV Files</text>
+          <text x="405" y="144" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#6fcf97" font-weight="700">SAFE &amp; UNTOUCHED!</text>
+
+          <text x="280" y="208" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" fill="#d8d5cc">Hive treats external files as "borrowed" raw datasets.</text>
+          <text x="280" y="229" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" fill="#d8d5cc"><tspan font-family="Consolas, monospace" fill="#eceae4">DROP TABLE</tspan> removes only the catalog metadata so you</text>
+          <text x="280" y="250" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" fill="#d8d5cc">never accidentally wipe 10.9M uploaded raw price rows.</text>
+
+          <!-- Right Card: MANAGED TABLE -->
+          <rect x="560" y="18" width="520" height="264" rx="8" fill="#181a20" stroke="#e06c6c" stroke-width="1.8"/>
+          <text x="820" y="48" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="15.5" font-weight="700" fill="#ef7d7d">MANAGED TABLE (stock_yearly_aggregates)</text>
+          <text x="820" y="72" text-anchor="middle" font-family="Consolas, monospace" font-size="12" fill="#a8a59b">CREATE TABLE ... (warehouse: /user/hive/warehouse/...)</text>
+
+          <rect x="585" y="95" width="210" height="78" rx="6" fill="#2b1819" stroke="#ef7d7d" stroke-width="1.5"/>
+          <text x="690" y="122" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#ef7d7d">Metastore Definition</text>
+          <text x="690" y="144" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#ef7d7d">DELETED on DROP TABLE</text>
+
+          <rect x="835" y="95" width="220" height="78" rx="6" fill="#2b1819" stroke="#ef7d7d" stroke-width="1.8"/>
+          <text x="945" y="122" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#ef7d7d">Stored HDFS Table Rows</text>
+          <text x="945" y="144" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#ef7d7d" font-weight="700">ALSO DELETED!</text>
+
+          <text x="820" y="208" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" fill="#d8d5cc">Hive owns the full lifecycle of a managed derived table.</text>
+          <text x="820" y="229" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" fill="#d8d5cc"><tspan font-family="Consolas, monospace" fill="#eceae4">INSERT OVERWRITE</tspan> replaces all stored rows, and</text>
+          <text x="820" y="250" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" fill="#d8d5cc"><tspan font-family="Consolas, monospace" fill="#eceae4">DROP TABLE</tspan> deletes both the schema and the HDFS data!</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 2 &mdash; Slide 58 Lifecycle Rule:</strong> Use <code>EXTERNAL</code> tables for raw ingested files in HDFS that outlive any single table definition. Use a <strong>managed</strong> table (<code>CREATE TABLE</code> without <code>EXTERNAL</code>) for derived rollups like <code>stock_yearly_aggregates</code> that Hive computes and owns inside <code>/user/hive/warehouse</code>. (You can inspect whether any table is <code>EXTERNAL_TABLE</code> or <code>MANAGED_TABLE</code> and see its HDFS path by running <code>DESCRIBE FORMATTED stock_yearly_aggregates;</code>.)
+        </div>
+      </figure>
+
+      <p>
+        What about <code>PRIMARY KEY (stock_symbol, trade_date) DISABLE NOVALIDATE RELY</code> on Slide 53, and Slide 55's note that <em>"The base Hive table definitions do not enforce foreign keys"</em>? Because HDFS is a write-once distributed file system rather than an OLTP B-tree engine like SQLite, Hive <strong>does not check uniqueness or foreign-key integrity when files land in HDFS</strong> (that's literally what <code>DISABLE NOVALIDATE</code> means: don't enforce it, and don't scan existing files to validate it!). Adding <code>RELY</code> merely records an informational metadata hint in the metastore so tools like DBeaver's ER diagram viewer and Hive's query optimizer know what the logical key represents.
+      </p>
+
+      <div class="callout exam-tip">
+        <div class="callout-title">Direct Exam Match &mdash; Sample Final Question 8</div>
+        <p style="margin-bottom: 0.4rem;">
+          On the official Sample Final (Question 8), the professor prints two Hive queries &mdash; <code>create table yearly_aggregates (...) row format delimited fields terminated by ',' stored as textfile location '/user/hue/stocks/stock_aggregates';</code> followed by <code>insert overwrite table yearly_aggregates select a.symbol, year(a.trade_date), max(a.high), min(a.low), avg(a.close), sum(b.dividend) from price_data a left outer join dividends_data b on (a.symbol = b.symbol and a.trade_date = b.trade_date) group by a.symbol, year(a.trade_date);</code> &mdash; and asks: <strong>"Indicate in which kind of database we use the following queries and what tasks to be performed by these queries?"</strong>
+        </p>
+        <p style="margin-bottom: 0;">
+          <strong>Full-Credit Exam Answer:</strong> They are used in a <strong>Hadoop / Apache Hive database</strong>. (1) The first query is a <strong>DDL</strong> (Data Definition Language) statement that creates the Hive table <code>yearly_aggregates</code> with comma-delimited text storage over the specified HDFS directory path. (2) The second query is a <strong>DML</strong> (Data Manipulation Language) statement that populates (overwrites) <code>yearly_aggregates</code> by left-outer-joining daily price records with dividend records on symbol and date, grouping by stock symbol and calendar year, and computing each stock's annual maximum high, minimum low, average close, and total cash dividends.
+        </p>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 3: INSERT OVERWRITE, LEFT VS INNER JOIN, AND SLIDE 63 SQL     -->
+    <!-- ===================================================================== -->
+    <section id="chapter-3">
+      <h2>3. Mastering the Three Lab 2 SQL Queries: Why <code>LEFT OUTER JOIN</code> and <code>HAVING COUNT(*) = 26</code> Matter (Slides 56&ndash;63)</h2>
+
+      <p>
+        Now let's examine the actual SQL data transformations on Slides 56&ndash;63 so deeply that you could write them blindfolded on paper. In Lab 2, we have three tables in the <code>fre7831</code> database (<span class="citation">Slides 54&ndash;55 &amp; 92</span>):
+      </p>
+
+      <ul>
+        <li><code>fre7831.stock_prices</code> (~10.9 million daily rows): <code>stock_exchange, stock_symbol, trade_date, open, high, low, close, adj_close, volume</code></li>
+        <li><code>fre7831.stock_dividends</code> (~139,000 dividend event rows): <code>stock_exchange, stock_symbol, dividend_date, dividends</code></li>
+        <li><code>fre7831.stock_yearly_aggregates</code> (~48,000 symbol-year summary rows): <code>stock_symbol, year, max_high, min_low, average_close, total_dividends</code></li>
+      </ul>
+
+      <h3>Query 1: Building <code>stock_yearly_aggregates</code> (Slide 56)</h3>
+
+<pre><code>INSERT OVERWRITE TABLE fre7831.stock_yearly_aggregates
+SELECT a.stock_symbol,
+       YEAR(a.trade_date),
+       MAX(a.high),
+       MIN(a.low),
+       AVG(a.close),
+       SUM(b.dividends)
+FROM fre7831.stock_prices a
+LEFT OUTER JOIN fre7831.stock_dividends b
+  ON a.stock_symbol = b.stock_symbol
+ AND a.trade_date = b.dividend_date
+GROUP BY a.stock_symbol, YEAR(a.trade_date);</code></pre>
+
+      <p>
+        Stop and ask yourself <strong>three "why" questions</strong> about that query, because every single one is a classic SQL bug-hunting trap:
+      </p>
+
+      <p>
+        <strong>1. Why <code>INSERT OVERWRITE TABLE</code> instead of regular SQL <code>INSERT INTO</code>?</strong> In Hadoop batch pipelines, HDFS files are immutable (Write-Once, Read-Many). Instead of updating individual rows in place, batch jobs recompute the entire summary dataset cleanly from scratch and atomically replace the output directory's contents using <code>INSERT OVERWRITE TABLE</code> (<span class="citation">Slide 58</span>). If you re-run the script twice, you don't accidentally double-insert duplicate symbol-years!
+      </p>
+
+      <p>
+        <strong>2. Why MUST this be a <code>LEFT OUTER JOIN</code> (or <code>LEFT JOIN</code>) and NEVER an <code>INNER JOIN</code>?</strong> Think about how stocks trade in the real world (Slides 61&ndash;62 demonstrate this directly on IBM!). IBM trades on roughly <strong>252 trading days</strong> per calendar year, but IBM only pays a quarterly cash dividend on <strong>4 days</strong> per year (like <code>2024-02-08</code>, <code>2024-05-09</code>, <code>2024-08-09</code>, and <code>2024-11-12</code> from Slide 88). And a non-dividend growth stock pays dividends on <strong>0 days</strong> per year!
+      </p>
+
+      <p>
+        If you mistakenly wrote <code>INNER JOIN</code> (<span class="citation">Slide 62</span>), Hive would <em>throw away all 248 non-dividend trading days</em> for IBM before computing <code>MAX(a.high)</code>, <code>MIN(a.low)</code>, and <code>AVG(a.close)</code> &mdash; meaning your "annual high" and "annual average close" would only measure the 4 dividend dates, and non-dividend stocks would vanish from the table completely! With <code>LEFT OUTER JOIN</code> (<span class="citation">Slides 56 &amp; 61</span>), Hive keeps <strong>all 252 trading days</strong> from the left table (<code>stock_prices</code>). On the 4 dates where <code>a.stock_symbol = b.stock_symbol AND a.trade_date = b.dividend_date</code>, the cash dividend attaches; on the other 248 trading days, <code>b.dividends</code> is filled with <code>NULL</code>.
+      </p>
+
+      <p>
+        <strong>3. What does <code>SUM(b.dividends)</code> return when a stock pays ZERO dividends all year?</strong> Look at the bottom of Slide 56: <em>"Hive returns NULL for the sum when every dividend in the group is NULL."</em> In SQL/HiveQL, aggregate functions like <code>SUM()</code> ignore <code>NULL</code> inputs. For IBM in 2024, 4 numbers plus 248 <code>NULL</code>s sum cleanly to <code>6.67</code>. But for a stock that paid no dividends in 2024, all 252 rows have <code>b.dividends = NULL</code>, so <code>SUM(b.dividends)</code> evaluates to <strong><code>NULL</code>, not <code>0</code></strong>! (Keep that in mind whenever you filter or do arithmetic on <code>total_dividends</code>!)
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1120 330" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Visual trace of LEFT OUTER JOIN versus INNER JOIN and Slide 63 HAVING filter">
+          <defs>
+            <marker id="arr-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#d8d5cc"/>
+            </marker>
+          </defs>
+
+          <!-- Step 1: Daily LEFT JOIN -->
+          <rect x="15" y="18" width="350" height="294" rx="8" fill="#181a20" stroke="#434857" stroke-width="1.6"/>
+          <text x="190" y="45" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#7aa2f7">1. Daily LEFT OUTER JOIN (Slides 56, 61)</text>
+          <text x="190" y="66" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#a8a59b">ON symbol = symbol AND trade_date = div_date</text>
+
+          <!-- Mini rows -->
+          <rect x="32" y="84" width="316" height="32" rx="4" fill="#222630"/>
+          <text x="44" y="104" font-family="Consolas, monospace" font-size="11.5" fill="#d8d5cc">IBM | 2024-02-07 | 183.40 | <tspan fill="#75726a">NULL</tspan></text>
+
+          <rect x="32" y="122" width="316" height="32" rx="4" fill="#15261d" stroke="#2d5c41"/>
+          <text x="44" y="142" font-family="Consolas, monospace" font-size="11.5" fill="#eceae4">IBM | 2024-02-08 | 184.36 | <tspan fill="#6fcf97" font-weight="700">1.66</tspan></text>
+
+          <rect x="32" y="160" width="316" height="32" rx="4" fill="#222630"/>
+          <text x="44" y="180" font-family="Consolas, monospace" font-size="11.5" fill="#d8d5cc">IBM | 2024-02-09 | 186.34 | <tspan fill="#75726a">NULL</tspan></text>
+
+          <rect x="32" y="198" width="316" height="32" rx="4" fill="#2b1819" stroke="#6e3033"/>
+          <text x="44" y="218" font-family="Consolas, monospace" font-size="11.5" fill="#d8d5cc">AMZN| 2024-02-08 | 169.84 | <tspan fill="#ef7d7d">NULL (all 252d)</tspan></text>
+
+          <text x="190" y="256" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#a8a59b">All 252 trading days survive for MAX/MIN/AVG!</text>
+          <text x="190" y="276" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#ef7d7d">(INNER JOIN would drop 248 IBM days!)</text>
+
+          <line x1="365" y1="165" x2="405" y2="165" stroke="#d8d5cc" stroke-width="2" marker-end="url(#arr-w)"/>
+
+          <!-- Step 2: stock_yearly_aggregates -->
+          <rect x="410" y="18" width="335" height="294" rx="8" fill="#181a20" stroke="#434857" stroke-width="1.6"/>
+          <text x="577" y="45" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#f0c36d">2. stock_yearly_aggregates (48K rows)</text>
+          <text x="577" y="66" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#a8a59b">GROUP BY stock_symbol, YEAR(trade_date)</text>
+
+          <rect x="426" y="84" width="303" height="32" rx="4" fill="#15261d"/>
+          <text x="438" y="104" font-family="Consolas, monospace" font-size="11.5" fill="#eceae4">IBM  | '2000' | avg=110.6 | div=<tspan fill="#6fcf97">0.51</tspan></text>
+
+          <rect x="426" y="122" width="303" height="32" rx="4" fill="#15261d"/>
+          <text x="438" y="142" font-family="Consolas, monospace" font-size="11.5" fill="#eceae4">IBM  | '2001'.. '2025' (all 26 &gt; 0)</text>
+
+          <rect x="426" y="160" width="303" height="32" rx="4" fill="#292214"/>
+          <text x="438" y="180" font-family="Consolas, monospace" font-size="11.5" fill="#d8d5cc">XYZ  | '2009' | avg=14.2  | div=<tspan fill="#f0c36d">NULL</tspan></text>
+
+          <rect x="426" y="198" width="303" height="32" rx="4" fill="#2b1819"/>
+          <text x="438" y="218" font-family="Consolas, monospace" font-size="11.5" fill="#d8d5cc">AMZN | '2024' | avg=184.6 | div=<tspan fill="#ef7d7d">NULL</tspan></text>
+
+          <text x="577" y="256" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#a8a59b">1 row per (stock_symbol, year).</text>
+          <text x="577" y="276" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#f0c36d">Zero-dividend year &rarr; total_dividends is NULL!</text>
+
+          <line x1="745" y1="165" x2="785" y2="165" stroke="#d8d5cc" stroke-width="2" marker-end="url(#arr-w)"/>
+
+          <!-- Step 3: Top 10 26-Year Filter -->
+          <rect x="790" y="18" width="315" height="294" rx="8" fill="#181a20" stroke="#6fcf97" stroke-width="1.8"/>
+          <text x="947" y="45" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#6fcf97">3. Top 10 Selection (Slides 63, 92)</text>
+          <text x="947" y="66" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#a8a59b">26 Consecutive Dividend Years!</text>
+
+          <rect x="808" y="86" width="280" height="52" rx="5" fill="#222630"/>
+          <text x="948" y="107" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#eceae4">WHERE year BETWEEN '2000' AND '2025'</text>
+          <text x="948" y="125" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#6fcf97">  AND total_dividends &gt; 0</text>
+
+          <rect x="808" y="148" width="280" height="52" rx="5" fill="#222630"/>
+          <text x="948" y="169" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#eceae4">GROUP BY stock_symbol</text>
+          <text x="948" y="187" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#f0c36d">HAVING COUNT(*) = 26</text>
+
+          <rect x="808" y="210" width="280" height="52" rx="5" fill="#15261d" stroke="#6fcf97"/>
+          <text x="948" y="231" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#6fcf97">ORDER BY total_dividends_2000_2025 DESC</text>
+          <text x="948" y="249" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#eceae4">LIMIT 10;</text>
+
+          <text x="947" y="285" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#a8a59b">XYZ skipped 2009 (COUNT = 25) &rarr; dropped!</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 3 &mdash; How the Two Aggregations Chain Together (Slides 56 &amp; 63):</strong> First, daily rows collapse into one row per <code>(stock_symbol, year)</code> in <code>stock_yearly_aggregates</code>. Second, Slide 63 filters to positive-dividend years in <code>'2000'..'2025'</code> <em>before</em> grouping by <code>stock_symbol</code>, so <code>HAVING COUNT(*) = 26</code> guarantees a positive dividend in every single calendar year from 2000 through 2025 inclusive (2025 &minus; 2000 + 1 = 26 years).
+        </div>
+      </figure>
+
+      <h3>Query 2: Ranking the Top 10 26-Year Dividend Payers (Slide 63 &amp; Slide 92 Part 2)</h3>
+
+      <p>
+        Look closely at <strong>Slide 63</strong> &mdash; this is the exact SQL query that solves Part 2 of your Lab 2 Python assignment:
+      </p>
+
+<pre><code>SELECT stock_symbol,
+       SUM(total_dividends) AS total_dividends_2000_2025,
+       COUNT(*) AS dividend_years
+FROM fre7831.stock_yearly_aggregates
+WHERE year BETWEEN '2000' AND '2025'
+  AND total_dividends &gt; 0
+GROUP BY stock_symbol
+HAVING COUNT(*) = 26
+ORDER BY total_dividends_2000_2025 DESC
+LIMIT 10;</code></pre>
+
+      <p>
+        Notice how elegantly the SQL execution order makes this work &mdash; and notice the three traps students hit when writing it from memory on an exam:
+      </p>
+
+      <p>
+        First, <strong><code>WHERE</code> filters individual symbol-year rows before <code>GROUP BY</code> runs</strong>. By requiring <code>year BETWEEN '2000' AND '2025' AND total_dividends &gt; 0</code> inside <code>WHERE</code>, any year outside 2000&ndash;2025 is discarded, and any year where a company suspended its dividend (<code>total_dividends IS NULL</code> or <code>0</code>) is also discarded! Because <code>stock_yearly_aggregates</code> has at most <strong>one row per symbol-year</strong>, the only way a stock can still have <strong>26 rows left</strong> after that <code>WHERE</code> filter is if it paid a positive dividend in all 26 calendar years (2000, 2001, &hellip;, 2025).
+      </p>
+
+      <p>
+        Second, <strong>never put <code>COUNT(*) = 26</code> inside <code>WHERE</code>!</strong> Aggregate conditions on grouped buckets must go in <strong><code>HAVING COUNT(*) = 26</code></strong> (which runs <em>after</em> <code>GROUP BY</code>). Conversely, if you forgot <code>AND total_dividends &gt; 0</code> in <code>WHERE</code>, then a company like Amazon that traded in all 26 years with <code>total_dividends = NULL</code> would still have 26 rows in <code>stock_yearly_aggregates</code>, so <code>COUNT(*)</code> would equal 26! (Or if you wanted to filter inside <code>HAVING</code> without <code>total_dividends &gt; 0</code> in <code>WHERE</code>, you'd have to be careful because even <code>COUNT(total_dividends)</code> counts <code>0.0</code> if a 0 ever appeared &mdash; putting <code>AND total_dividends &gt; 0</code> in <code>WHERE</code> is completely bulletproof.)
+      </p>
+
+      <p>
+        Third, notice the quotes around <code>'2000'</code> and <code>'2025'</code>: in <code>stock_yearly_aggregates</code>, the <code>year</code> column was defined as <code>STRING</code> (<span class="citation">Slide 55 &amp; Sample Final Q8</span>), so comparing against string literals <code>'2000'</code> and <code>'2025'</code> avoids implicit type-cast surprises.
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 4: PYTHON PYODBC & LAB 2 ASSIGNMENT (SLIDES 72, 87, 92-93)    -->
+    <!-- ===================================================================== -->
+    <section id="chapter-4">
+      <h2>4. Fetching Hive Data in Python with <code>pyodbc</code> &amp; Solving Lab 2 (Slides 72, 87&ndash;88, 92&ndash;93)</h2>
+
+      <p>
+        Once Hive holds the tables on EC2, how does your local Python script talk to Hadoop? Remarkably, because Python's database libraries all follow the <strong>PEP 249 DB-API 2.0</strong> cursor interface (the exact same pattern you use with <code>sqlite3</code> in Lecture 6 and Quiz 2!), querying a distributed Hadoop/Hive cluster from Python looks 95% identical to querying a local SQLite file. Look at the professor's test script from <strong>Slides 72 and 87&ndash;88</strong>:
+      </p>
+
+<pre><code>import pyodbc
+
+# Windows DSN connection (Slide 72) — or add Host=EC2_PUBLIC_IP;Port=10000; on macOS (Slide 87)
+conn = pyodbc.connect("DSN=Sample Cloudera Hive DSN;", autocommit=True)
+cursor = conn.cursor()
+
+cursor.execute("""
+    SELECT stock_symbol, dividend_date, printf('%.2f', dividends)
+    FROM fre7831.stock_dividends
+    WHERE stock_symbol = 'IBM' AND year(dividend_date) = '2024'
+    ORDER BY dividend_date
+""")
+
+result = cursor.fetchall()
+for r in result:
+    print(r)
+# Output on Slide 88:
+# ('IBM', '2024-02-08', '1.66')
+# ('IBM', '2024-05-09', '1.67')
+# ('IBM', '2024-08-09', '1.67')
+# ('IBM', '2024-11-12', '1.67')</code></pre>
+
+      <p>
+        Notice two tiny details in that snippet before we tackle Slides 92&ndash;93:
+      </p>
+
+      <p>
+        First, <code>pyodbc.connect(..., autocommit=True)</code> passes <strong><code>autocommit=True</code></strong>! Why? Standard DB-API 2.0 tries to wrap statements in ACID transactions (<code>BEGIN</code> / <code>COMMIT</code>), and many Hive ODBC drivers throw an error if Python tries to disable autocommit on a non-transactional Hive connection. Passing <code>autocommit=True</code> keeps the Hive ODBC driver happy. Second, notice what <code>printf('%.2f', dividends)</code> did to the third column in Slide 88's output: <code>'1.66'</code> is returned as a <strong>formatted string</strong>! Whenever you want to do math in Python (like computing Total Return in Lab 2), query the <strong>raw numeric columns</strong> (<code>close</code>, <code>SUM(total_dividends)</code>) rather than wrapping them in <code>printf()</code> inside SQL &mdash; format with Python f-strings like <code>f"{val:.2f}"</code> only when printing!
+      </p>
+
+      <h3>Walking Through the Full Lab 2 Python Assignment (Slides 92&ndash;93)</h3>
+
+      <p>
+        Now let's put Slides 92 and 93 together from start to finish. The assignment splits cleanly into three parts:
+      </p>
+
+      <p>
+        <strong>Part 1 (Database Connection):</strong> Connect to the Lab 2 Hive database via <code>pyodbc.connect(..., autocommit=True)</code> and obtain a <code>cursor = conn.cursor()</code> object.
+      </p>
+
+      <p>
+        <strong>Part 2 (Identify Top 10 Dividend-Paying Stocks, 2000&ndash;2025):</strong> Execute Slide 63's query on <code>fre7831.stock_yearly_aggregates</code> to retrieve the 10 stocks that paid positive dividends in <strong>all 26 years</strong> (<code>2000</code>&ndash;<code>2025</code>), ordered by highest cumulative <code>SUM(total_dividends)</code> descending. Each row returned by <code>cursor.fetchall()</code> gives you <code>(stock_symbol, total_dividends)</code> right away!
+      </p>
+
+      <p>
+        <strong>Part 3 (Calculate Long-Term Returns &amp; Portfolio Dividend Contribution):</strong> For each of those top 10 stocks, Slide 93 defines the exact financial quantities to compute:
+      </p>
+
+      <ul>
+        <li><code>Start_Price</code> = <strong>First</strong> <code>close</code> price in <code>2000</code> from <code>fre7831.stock_prices</code> (i.e., filter to that symbol in year 2000, <code>ORDER BY trade_date ASC LIMIT 1</code>).</li>
+        <li><code>End_Price</code> = <strong>Last</strong> <code>close</code> price in <code>2025</code> from <code>fre7831.stock_prices</code> (i.e., filter to that symbol in year 2025, <code>ORDER BY trade_date DESC LIMIT 1</code>).</li>
+        <li><code>Total_Dividends</code> = Cumulative sum of dividends from 2000&ndash;2025 from <code>fre7831.stock_yearly_aggregates</code> (already computed in Part 2!).</li>
+        <li><strong>Price Return</strong> = ((<code>End_Price</code> &minus; <code>Start_Price</code>) / <code>Start_Price</code>) &times; 100</li>
+        <li><strong>Total Return</strong> = ((<code>End_Price</code> &minus; <code>Start_Price</code> + <code>Total_Dividends</code>) / <code>Start_Price</code>) &times; 100</li>
+        <li><strong>Portfolio Averages across all 10 stocks (equal-weighted):</strong>
+          <ul>
+            <li><code>Avg_Price_Return</code> = (&sum; Price Return) / 10</li>
+            <li><code>Avg_Total_Return</code> = (&sum; Total Return) / 10</li>
+            <li><code>Avg_Dividend_Contribution</code> = ((<code>Avg_Total_Return</code> &minus; <code>Avg_Price_Return</code>) / <code>Avg_Total_Return</code>) &times; 100 &nbsp;(if <code>Avg_Total_Return</code> &ne; 0)</li>
+          </ul>
+        </li>
+      </ul>
+
+      <div class="callout trap">
+        <div class="callout-title">Performance &amp; Correctness Tip When Running Against 10.9M Rows in Hive</div>
+        <p style="margin-bottom: 0.5rem;">
+          On a handwritten exam, looping over the 10 symbols and running two crystal-clear queries per stock &mdash; <code>SELECT close FROM fre7831.stock_prices WHERE stock_symbol = ? AND trade_date BETWEEN '2000-01-01' AND '2000-12-31' ORDER BY trade_date ASC LIMIT 1</code> (and <code>'2025-01-01' AND '2025-12-31' ... ORDER BY trade_date DESC LIMIT 1</code>) using <code>cursor.fetchone()[0]</code> &mdash; is super clean and easy to grade.
+        </p>
+        <p style="margin-bottom: 0;">
+          When you actually <em>run</em> Lab 2 live against your EC2 Docker cluster, remember that each Hive query spins up a MapReduce scan over <code>stock_prices</code> (10.9 million rows!). Running 20 separate scans can take several minutes, whereas fetching all 10 stocks' 2000 and 2025 boundary prices in <strong>one</strong> single Hive query (using <code>ROW_NUMBER() OVER (PARTITION BY stock_symbol ORDER BY trade_date ASC)</code> or pulling 2000/2025 rows for <code>stock_symbol IN (...)</code> in one pass) finishes in seconds! Below you can compare both the ultra-readable exam version and the single-scan turbo version.
+        </p>
+      </div>
+
+<pre><code>import pyodbc
+
+# Part 1: Connect to Hive via ODBC DSN and return a cursor
+def get_hive_connection(dsn_name="Sample Cloudera Hive DSN"):
+    conn = pyodbc.connect(f"DSN={dsn_name};", autocommit=True)
+    return conn, conn.cursor()
+
+# Part 2: Identify Top 10 stocks paying dividends in ALL 26 years (2000-2025)
+def get_top10_dividend_stocks(cursor):
+    sql_top10 = """
+        SELECT stock_symbol,
+               SUM(total_dividends) AS total_dividends_2000_2025
+        FROM fre7831.stock_yearly_aggregates
+        WHERE year BETWEEN '2000' AND '2025'
+          AND total_dividends &gt; 0
+        GROUP BY stock_symbol
+        HAVING COUNT(*) = 26
+        ORDER BY total_dividends_2000_2025 DESC
+        LIMIT 10
+    """
+    cursor.execute(sql_top10)
+    return cursor.fetchall()  # List of (stock_symbol, total_dividends)
+
+# Part 3: Fetch 2000 Start_Price &amp; 2025 End_Price in ONE fast HDFS scan and compute returns
+def evaluate_returns(cursor, top10_rows):
+    div_map = {row[0]: float(row[1]) for row in top10_rows}
+    symbols_in = ", ".join(f"'{sym}'" for sym in div_map)
+
+    # Single MapReduce scan over the 10.9M-row stock_prices table using window functions!
+    sql_prices = f"""
+        SELECT stock_symbol, start_price, end_price
+        FROM (
+            SELECT stock_symbol,
+                   FIRST_VALUE(close) OVER (
+                       PARTITION BY stock_symbol ORDER BY trade_date ASC
+                   ) AS start_price,
+                   FIRST_VALUE(close) OVER (
+                       PARTITION BY stock_symbol ORDER BY trade_date DESC
+                   ) AS end_price,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY stock_symbol ORDER BY trade_date ASC
+                   ) AS rn,
+                   SUM(CASE WHEN YEAR(trade_date) = 2000 THEN 1 ELSE 0 END) OVER (
+                       PARTITION BY stock_symbol
+                   ) AS cnt_2000,
+                   SUM(CASE WHEN YEAR(trade_date) = 2025 THEN 1 ELSE 0 END) OVER (
+                       PARTITION BY stock_symbol
+                   ) AS cnt_2025
+            FROM fre7831.stock_prices
+            WHERE stock_symbol IN ({symbols_in})
+              AND (YEAR(trade_date) = 2000 OR YEAR(trade_date) = 2025)
+        ) t
+        WHERE rn = 1 AND cnt_2000 &gt; 0 AND cnt_2025 &gt; 0
+    """
+    cursor.execute(sql_prices)
+    price_map = {row[0]: (float(row[1]), float(row[2])) for row in cursor.fetchall()}
+
+    price_returns = []
+    total_returns = []
+
+    for sym, total_div in div_map.items():
+        start_p, end_p = price_map[sym]
+        price_ret = (end_p - start_p) / start_p * 100.0
+        total_ret = (end_p - start_p + total_div) / start_p * 100.0
+        price_returns.append(price_ret)
+        total_returns.append(total_ret)
+        print(f"{sym:5s} | Start: {start_p:7.2f} | End: {end_p:7.2f} "
+              f"| Divs: {total_div:6.2f} | PriceRet: {price_ret:7.2f}% | TotalRet: {total_ret:7.2f}%")
+
+    n = len(price_returns)  # 10 stocks
+    avg_price_ret = sum(price_returns) / n
+    avg_total_ret = sum(total_returns) / n
+    avg_div_contrib = (
+        (avg_total_ret - avg_price_ret) / avg_total_ret * 100.0
+        if avg_total_ret != 0 else 0.0
+    )
+    print(f"\nAvg Price Return: {avg_price_ret:.2f}%")
+    print(f"Avg Total Return: {avg_total_ret:.2f}%")
+    print(f"Avg Dividend Contribution: {avg_div_contrib:.2f}%")</code></pre>
+
+      <p>
+        Look closely at the financial intuition behind Slide 93's three formulas so you never mix up a numerator or denominator on paper. Both <strong>Price Return</strong> and <strong>Total Return</strong> divide by <code>Start_Price</code> &mdash; the capital you actually invested at the start of 2000! The difference between Total Return and Price Return is simply (<code>Total_Dividends</code> / <code>Start_Price</code>) &times; 100, the cumulative dividend yield on your initial cost basis. Then <strong><code>Avg_Dividend_Contribution</code></strong> asks: <em>"Out of the portfolio's average total return, what percentage came from cash dividends rather than share-price appreciation?"</em> That is why its denominator is <strong><code>Avg_Total_Return</code></strong> (and why Slide 93 explicitly reminds you to check <code>if Avg_Total_Return != 0</code>).
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 5: INTERACTIVE EXAM DRILL GAUNTLET                            -->
+    <!-- ===================================================================== -->
+    <section id="chapter-5">
+      <h2>5. Closed-Book Exam Drill Gauntlet (Lecture 5 + Sample Final Q8 + Lab 2)</h2>
+
+      <p>
+        Time to turn fluent reading into closed-book storage strength. Work through the 14 True/False traps, the two equal-length multiple-choice checks, the three handwritten SQL/Python recall prompts, and the false-positive-penalized Bug Hunter below.
+      </p>
+
+      <!-- 1. 14-Item True/False Gauntlet -->
+      <div class="widget-box" data-tf-gauntlet data-title="Lecture 5 / Lab 2 True-False Gauntlet (14 High-Probability Traps)">
+        <div class="tf-item" data-answer="false"
+             data-explain="PostgreSQL 15 ONLY backs the Hive Metastore (table definitions, column types, and HDFS paths). The actual 10.9M price rows and 139K dividend rows live in HDFS!"
+             data-cite="Part 5, Slides 6 &amp; 9">
+          <div class="tf-statement">In the Lab 2 architecture, PostgreSQL 15 stores the 10.9 million stock price rows, while HDFS stores only the Hive metastore catalog definitions.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 10 ('Two JDBC connections and one ODBC path'): DBeaver -> HiveServer2 and Hive -> PostgreSQL both use JDBC, whereas Python pyodbc -> HiveServer2 uses ODBC via a local DSN on TCP port 10000."
+             data-cite="Part 5, Slides 6, 9, 10">
+          <div class="tf-statement">Both DBeaver (via JDBC) and Python's <code>pyodbc</code> module (via an ODBC DSN) send Hive SQL queries to <code>HiveServer2</code> on TCP port 10000.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 58: Dropping an EXTERNAL Hive table removes only its metadata definition from the metastore and leaves the underlying raw files in HDFS intact."
+             data-cite="Part 5, Slides 53 &amp; 58">
+          <div class="tf-statement">Executing <code>DROP TABLE</code> on an <code>EXTERNAL</code> Hive table such as <code>fre7831.stock_prices</code> removes its table metadata from the metastore while leaving the raw CSV files in HDFS untouched.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="stock_yearly_aggregates is a MANAGED table (created with CREATE TABLE without EXTERNAL under /user/hive/warehouse). Slide 58 explicitly notes that dropping this managed table deletes its stored rows as well!"
+             data-cite="Part 5, Slide 58">
+          <div class="tf-statement">Because <code>fre7831.stock_yearly_aggregates</code> is a managed Hive table stored under <code>/user/hive/warehouse</code>, dropping the table preserves all of its stored rows in HDFS.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Slides 53 &amp; 55: Base Hive table definitions do NOT enforce foreign keys or primary key uniqueness on HDFS files (constraints use DISABLE NOVALIDATE RELY as metadata hints only)."
+             data-cite="Part 5, Slides 53 &amp; 55">
+          <div class="tf-statement">Hive base external tables strictly enforce foreign-key constraints on write and reject any CSV file uploaded to HDFS via <code>hdfs dfs -put</code> that lacks a matching parent row.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Sample Final Q8 &amp; Slide 53: ROW FORMAT DELIMITED FIELDS TERMINATED BY ',' STORED AS TEXTFILE LOCATION '...' is canonical HiveQL DDL specifying how Hive's SerDe parses comma-delimited text files in an HDFS directory."
+             data-cite="Sample Final Q8; Part 5, Slide 53">
+          <div class="tf-statement">In HiveQL DDL, <code>ROW FORMAT DELIMITED FIELDS TERMINATED BY ',' STORED AS TEXTFILE LOCATION '...'</code> instructs Hive to read comma-separated text files stored inside the given HDFS directory.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Trap! Using INNER JOIN (Slide 62) drops every trading date without a matching dividend (~248 out of 252 trading days per year!), corrupting MAX(high), MIN(low), and AVG(close) and erasing non-dividend stocks. You MUST use LEFT OUTER JOIN (Slide 56)."
+             data-cite="Part 5, Slides 56, 61, 62">
+          <div class="tf-statement">When building <code>stock_yearly_aggregates</code>, replacing <code>LEFT OUTER JOIN</code> with <code>INNER JOIN</code> computes the exact same annual <code>MAX(high)</code>, <code>MIN(low)</code>, and <code>AVG(close)</code> across all trading days of the year.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 56 explicitly states: 'Hive returns NULL for the sum when every dividend in the group is NULL.'"
+             data-cite="Part 5, Slide 56">
+          <div class="tf-statement">In Hive's <code>LEFT OUTER JOIN</code> yearly aggregation, if a stock has no matching dividend records during an entire calendar year, <code>SUM(b.dividends)</code> returns <code>NULL</code> rather than <code>0</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 58 &amp; Sample Final Q8: INSERT OVERWRITE TABLE executes the SELECT query and replaces the target table's existing stored contents with the new result."
+             data-cite="Part 5, Slides 56 &amp; 58; Sample Final Q8">
+          <div class="tf-statement">In HiveQL, <code>INSERT OVERWRITE TABLE stock_yearly_aggregates SELECT ...</code> replaces the target table's existing rows with the query result rather than appending duplicate rows.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Aggregate predicates like COUNT(*) = 26 CANNOT be placed in a WHERE clause! WHERE filters rows before GROUP BY; HAVING COUNT(*) = 26 filters grouped symbol buckets after GROUP BY."
+             data-cite="Part 5, Slide 63">
+          <div class="tf-statement">In HiveQL, to keep only stocks with 26 positive dividend years after grouping by <code>stock_symbol</code>, you place <code>COUNT(*) = 26</code> inside the <code>WHERE</code> clause before <code>GROUP BY</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Inclusive range! 2000 through 2025 inclusive is 2025 - 2000 + 1 = 26 calendar years (HAVING COUNT(*) = 26), NOT 25!"
+             data-cite="Part 5, Slides 2, 63, 92">
+          <div class="tf-statement">A stock that paid dividends in every calendar year from 2000 through 2025 inclusive satisfies <code>HAVING COUNT(*) = 25</code> in Slide 63's query.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 8: Docker Compose sets Hive's execution engine to 'mr' and MapReduce framework to 'local', so Hive still reads HDFS even though local MapReduce jobs may not appear on the YARN port 8088 dashboard."
+             data-cite="Part 5, Slides 8 &amp; 39">
+          <div class="tf-statement">In Lab 2's single-instance Docker setup, Hive runs MapReduce in <code>local</code> mode while still reading data from HDFS, so the YARN web dashboard on port 8088 may show no active applications during a query.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 58: DESCRIBE FORMATTED <table_name> displays whether a Hive table is MANAGED_TABLE or EXTERNAL_TABLE along with its HDFS LOCATION path."
+             data-cite="Part 5, Slide 58">
+          <div class="tf-statement">Running <code>DESCRIBE FORMATTED stock_yearly_aggregates;</code> in Hive displays both the table type (managed vs. external) and its HDFS storage location.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Slide 93: Avg_Dividend_Contribution divides (Avg_Total_Return - Avg_Price_Return) by Avg_Total_Return (times 100), NOT by Avg_Price_Return!"
+             data-cite="Part 5, Slide 93">
+          <div class="tf-statement">In Lab 2 Part 3, <code>Avg_Dividend_Contribution</code> is defined as <code>(Avg_Total_Return - Avg_Price_Return) / Avg_Price_Return * 100</code>.</div>
+        </div>
+      </div>
+
+      <!-- 2. Equal-Length Multiple-Choice Checks (Strict identical word counts!) -->
+      <div class="widget-box" data-mcq data-explain="In HiveQL (Slide 63), WHERE filters positive dividend years inside '2000'..'2025' prior to GROUP BY stock_symbol, and HAVING COUNT(*) = 26 enforces all 26 calendar years.">
+        <div class="widget-header">
+          <span class="widget-title">Equal-Length MCQ #1 &middot; Filtering for All 26 Dividend Years (Slide 63)</span>
+        </div>
+        <div class="mcq-question">
+          Which HiveQL clause sequence on <code>stock_yearly_aggregates</code> accurately keeps only stocks paying positive dividends in every year from 2000 through 2025?
+        </div>
+        <div class="mcq-options">
+          <button type="button" class="mcq-option" data-correct="false">WHERE year BETWEEN '2000' AND '2025' AND COUNT(*) = 26 AND total_dividends &gt; 0 GROUP BY stock_symbol</button>
+          <button type="button" class="mcq-option" data-correct="true">WHERE year BETWEEN '2000' AND '2025' AND total_dividends &gt; 0 GROUP BY stock_symbol HAVING COUNT(*) = 26</button>
+          <button type="button" class="mcq-option" data-correct="false">WHERE year BETWEEN '2000' AND '2025' OR total_dividends &gt; 0 GROUP BY stock_symbol HAVING COUNT(*) = 25</button>
+          <button type="button" class="mcq-option" data-correct="false">WHERE year BETWEEN '2000' AND '2025' AND total_dividends &gt;= 0 GROUP BY year HAVING COUNT(*) = 26</button>
+        </div>
+        <div class="tf-feedback"></div>
+      </div>
+
+      <div class="widget-box" data-mcq data-explain="Slide 58: Dropping an EXTERNAL table deletes only its metastore definition and leaves raw HDFS files untouched; dropping a MANAGED table (stored under /user/hive/warehouse) deletes both metadata and stored rows.">
+        <div class="widget-header">
+          <span class="widget-title">Equal-Length MCQ #2 &middot; External vs. Managed Hive Table Lifecycle (Slide 58)</span>
+        </div>
+        <div class="mcq-question">
+          What happens in HDFS and the PostgreSQL metastore when you execute <code>DROP TABLE</code> on Lab 2's external versus managed Hive tables?
+        </div>
+        <div class="mcq-options">
+          <button type="button" class="mcq-option" data-correct="false">Dropping both external tables and managed tables deletes metadata and deletes raw HDFS files.</button>
+          <button type="button" class="mcq-option" data-correct="false">Dropping both external tables and managed tables deletes metadata while leaving raw HDFS files.</button>
+          <button type="button" class="mcq-option" data-correct="true">Dropping external tables keeps raw HDFS files; dropping managed tables deletes stored HDFS rows.</button>
+          <button type="button" class="mcq-option" data-correct="false">Dropping external tables deletes raw HDFS files; dropping managed tables keeps stored HDFS rows.</button>
+        </div>
+        <div class="tf-feedback"></div>
+      </div>
+
+      <!-- 3. Handwritten Recall Prompt 1: Sample Final Q8 / Slide 53 + 56 -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Handwritten Paper Test #1 &middot; Sample Final Q8 &amp; Slide 56 HiveQL Rollup</span>
+        </div>
+        <p>
+          Without peeking above, write: (a) a Hive <code>CREATE EXTERNAL TABLE</code> statement for <code>fre7831.stock_dividends</code> (<code>stock_exchange STRING, stock_symbol STRING, dividend_date STRING, dividends FLOAT</code>) reading comma-separated text files at <code>'/user/hive/stocks/dividends'</code>, and (b) the <code>INSERT OVERWRITE TABLE fre7831.stock_yearly_aggregates</code> query joining <code>fre7831.stock_prices a</code> and <code>fre7831.stock_dividends b</code>:
+        </p>
+        <textarea class="recall-textarea" placeholder="CREATE EXTERNAL TABLE fre7831.stock_dividends (&#10;  ...&#10;)&#10;ROW FORMAT ...&#10;&#10;INSERT OVERWRITE TABLE fre7831.stock_yearly_aggregates&#10;SELECT ..."></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Solution</button>
+        <div class="solution-reveal">
+<pre><code>CREATE EXTERNAL TABLE fre7831.stock_dividends (
+    stock_exchange STRING,
+    stock_symbol   STRING,
+    dividend_date  STRING,
+    dividends      FLOAT
+)
+ROW FORMAT DELIMITED
+FIELDS TERMINATED BY ','
+STORED AS TEXTFILE
+LOCATION '/user/hive/stocks/dividends';
+
+INSERT OVERWRITE TABLE fre7831.stock_yearly_aggregates
+SELECT a.stock_symbol,
+       YEAR(a.trade_date),
+       MAX(a.high),
+       MIN(a.low),
+       AVG(a.close),
+       SUM(b.dividends)
+FROM fre7831.stock_prices a
+LEFT OUTER JOIN fre7831.stock_dividends b
+  ON a.stock_symbol = b.stock_symbol
+ AND a.trade_date = b.dividend_date
+GROUP BY a.stock_symbol, YEAR(a.trade_date);</code></pre>
+          <ul class="rubric-list">
+            <li>&#9745; Included all 3 Hive storage clauses: <code>ROW FORMAT DELIMITED FIELDS TERMINATED BY ','</code>, <code>STORED AS TEXTFILE</code>, and <code>LOCATION '...'</code>.</li>
+            <li>&#9745; Used <code>INSERT OVERWRITE TABLE</code> (not <code>INSERT INTO ... VALUES</code>).</li>
+            <li>&#9745; Used <code>LEFT OUTER JOIN</code> on <strong>both</strong> <code>stock_symbol</code> and <code>trade_date = dividend_date</code>.</li>
+            <li>&#9745; Grouped by both <code>a.stock_symbol</code> and <code>YEAR(a.trade_date)</code>.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Handwritten Recall Prompt 2: Lab 2 Top-10 Query + Python pyodbc Returns -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Handwritten Paper Test #2 &middot; Lab 2 Top-10 SQL + Python <code>pyodbc</code> Return Script (Slides 63, 92&ndash;93)</span>
+        </div>
+        <p>
+          Write a concise Python snippet using <code>pyodbc</code> that: (1) connects to <code>"DSN=Sample Cloudera Hive DSN;"</code> with <code>autocommit=True</code>, (2) queries <code>fre7831.stock_yearly_aggregates</code> for the top 10 stocks paying dividends in all 26 years (<code>'2000'</code>&ndash;<code>'2025'</code>), and (3) for each stock fetches the first 2000 close and last 2025 close from <code>fre7831.stock_prices</code> and computes <code>price_return</code>, <code>total_return</code>, and portfolio <code>avg_dividend_contribution</code>:
+        </p>
+        <textarea class="recall-textarea" style="min-height: 175px;" placeholder="import pyodbc&#10;conn = pyodbc.connect(...)&#10;cursor = ..."></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Solution</button>
+        <div class="solution-reveal">
+<pre><code>import pyodbc
+
+conn = pyodbc.connect("DSN=Sample Cloudera Hive DSN;", autocommit=True)
+cursor = conn.cursor()
+
+cursor.execute("""
+    SELECT stock_symbol, SUM(total_dividends) AS total_divs
+    FROM fre7831.stock_yearly_aggregates
+    WHERE year BETWEEN '2000' AND '2025'
+      AND total_dividends &gt; 0
+    GROUP BY stock_symbol
+    HAVING COUNT(*) = 26
+    ORDER BY total_divs DESC
+    LIMIT 10
+""")
+top10 = cursor.fetchall()
+
+price_rets, total_rets = [], []
+for sym, total_div in top10:
+    cursor.execute(f"""
+        SELECT close FROM fre7831.stock_prices
+        WHERE stock_symbol = '{sym}' AND YEAR(trade_date) = 2000
+        ORDER BY trade_date ASC LIMIT 1
+    """)
+    start_price = float(cursor.fetchone()[0])
+
+    cursor.execute(f"""
+        SELECT close FROM fre7831.stock_prices
+        WHERE stock_symbol = '{sym}' AND YEAR(trade_date) = 2025
+        ORDER BY trade_date DESC LIMIT 1
+    """)
+    end_price = float(cursor.fetchone()[0])
+
+    price_ret = (end_price - start_price) / start_price * 100.0
+    total_ret = (end_price - start_price + float(total_div)) / start_price * 100.0
+    price_rets.append(price_ret)
+    total_rets.append(total_ret)
+
+avg_price_ret = sum(price_rets) / len(price_rets)
+avg_total_ret = sum(total_rets) / len(total_rets)
+avg_div_contrib = ((avg_total_ret - avg_price_ret) / avg_total_ret * 100.0
+                   if avg_total_ret != 0 else 0.0)
+conn.close()</code></pre>
+        </div>
+      </div>
+
+      <!-- 4. Bug Hunter (Sample Final Q10 Style: False Positives Penalized -1!) -->
+      <div class="widget-box" data-bug-hunter>
+        <div class="widget-header">
+          <span class="widget-title">Bug Hunter &middot; Spot the 4 Real Bugs in This Lab 2 Python + HiveQL Script (False Positives Penalized -1!)</span>
+          <div style="display:flex;gap:0.5rem;">
+            <button type="button" class="btn btn-primary" data-grade-bugs>Grade My Circled Lines</button>
+            <button type="button" class="btn" data-reset-bugs>Reset</button>
+          </div>
+        </div>
+        <p style="margin-top:0;font-size:0.9rem;color:var(--ink-muted);">
+          Click <strong>only</strong> the lines containing real Python/SQL/financial formula errors. Just like Sample Final Question 10, circling a valid line deducts 1 point!
+        </p>
+        <div class="bug-code-list">
+          <div class="bug-line" data-bug="false" data-fix="Valid import of pyodbc.">import pyodbc</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid Hive ODBC connection with autocommit=True (Slide 72).">conn = pyodbc.connect("DSN=Sample Cloudera Hive DSN;", autocommit=True)</div>
+          <div class="bug-line" data-bug="true" data-fix="Missing parentheses ()! conn.cursor is a method object; you must call conn.cursor() to create a Cursor.">cursor = conn.cursor</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid start of multi-line triple-quoted SQL execution.">cursor.execute("""</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid SELECT projection of symbol and cumulative 2000-2025 dividends.">    SELECT stock_symbol, SUM(total_dividends) AS total_divs</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid FROM clause referencing the managed yearly table in fre7831.">    FROM fre7831.stock_yearly_aggregates</div>
+          <div class="bug-line" data-bug="true" data-fix="SQL syntax error! Aggregate condition COUNT(*) = 26 cannot appear in WHERE; it must go in HAVING COUNT(*) = 26 after GROUP BY.">    WHERE year BETWEEN '2000' AND '2025' AND total_dividends > 0 AND COUNT(*) = 26</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid GROUP BY and ORDER BY / LIMIT 10.">    GROUP BY stock_symbol ORDER BY total_divs DESC LIMIT 10</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid closing triple quote.">""")</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid fetchall() retrieving up to 10 (symbol, total_divs) tuples.">top10 = cursor.fetchall()</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid tuple unpacking loop over the 10 rows.">for sym, total_div in top10:</div>
+          <div class="bug-line" data-bug="true" data-fix="Wrong sort order! Start_Price is the FIRST close price in 2000, so trade_date must be sorted ASC (not DESC, which grabs December 29, 2000!).">    cursor.execute(f"SELECT close FROM fre7831.stock_prices WHERE stock_symbol='{sym}' AND year(trade_date)=2000 ORDER BY trade_date DESC LIMIT 1")</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid fetchone()[0] extracting the scalar close price.">    start_p = cursor.fetchone()[0]</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid query for End_Price (LAST close price in 2025 uses ORDER BY trade_date DESC LIMIT 1).">    cursor.execute(f"SELECT close FROM fre7831.stock_prices WHERE stock_symbol='{sym}' AND year(trade_date)=2025 ORDER BY trade_date DESC LIMIT 1")</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid fetchone()[0] extracting the 2025 end price.">    end_p = cursor.fetchone()[0]</div>
+          <div class="bug-line" data-bug="true" data-fix="Wrong denominator! Slide 93: Total Return divides by Start_Price (your initial investment cost), NOT by end_p!">    total_ret = (end_p - start_p + total_div) / end_p * 100</div>
+        </div>
+        <div class="solution-reveal" data-bug-result></div>
+      </div>
+    </section>
+
+    <footer class="lesson-footer">
+      <div class="ask-teacher-box">
+        <strong>Primary Reading Recommendation:</strong> <a href="https://hive.apache.org/docs/latest/language/languagemanual-ddl/" target="_blank" rel="noopener"><em>Apache Hive LanguageManual DDL &mdash; Managed vs. External Tables &amp; Row Formats</em></a> (official Apache Hive documentation) paired with <strong>Part 5 Slides 50&ndash;63 &amp; 92&ndash;93</strong>.<br><br>
+        <strong>Ask Your Teacher Anything:</strong> Want me to review your Lab 2 Python script (without spoiling anything if you're still writing it), walk through a subtle SQL edge case, or move on to <strong>Lecture 6 (Python Internals, Stack/Queue &amp; Financial Data Analysis)</strong>? Just paste your code or question in chat!
+      </div>
+      <p>
+        &larr; <a href="0004-big-data-hadoop-mapreduce.html">Previous: Part 4 (Big Data &amp; MapReduce)</a> &nbsp;|&nbsp;
+        <a href="../reference/05-lab2-hive-sql-pyodbc.html">Printable Reference 05 Cheat Sheet</a> &rarr;
+      </p>
+    </footer>
+  </main>
+
+  <script src="../assets/exam-widgets.js"></script>
+</body>
+</html>

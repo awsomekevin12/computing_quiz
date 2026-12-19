@@ -1,0 +1,829 @@
+/* FRE 7831 Teaching Workspace — Shared Tufte-Inspired Course & Reference Stylesheet */
+:root {
+  --bg-paper: #121316;
+  --bg-panel: #1a1c22;
+  --bg-code: #20232b;
+  --ink: #e8e6df;
+  --ink-muted: #a8a59b;
+  --ink-faint: #75726a;
+  --border: #2e323d;
+  --border-strong: #434857;
+  --accent: #e06c6c;       /* Warm dark-mode crimson */
+  --accent-soft: #2a1b1d;
+  --ok: #6fcf97;
+  --ok-bg: #15261d;
+  --ok-border: #2d5c41;
+  --err: #ef7d7d;
+  --err-bg: #2b1819;
+  --err-border: #6e3033;
+  --warn: #f0c36d;
+  --warn-bg: #292214;
+  --font-serif: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, "SFMono-Regular", Menlo, monospace;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 17px;
+  background: var(--bg-paper);
+  color: var(--ink);
+}
+
+body {
+  margin: 0;
+  padding: 2rem 3.5vw 5rem;
+  font-family: var(--font-serif);
+  line-height: 1.72;
+  max-width: 100%;
+  width: 100%;
+}
+
+/* Full-screen narrative lesson container & wide illustrations */
+.lesson-prose {
+  width: 100%;
+  font-size: 1.06rem;
+  line-height: 1.78;
+}
+
+.lesson-prose p {
+  margin: 0 0 1.25rem;
+}
+
+.lesson-prose h2 {
+  font-style: normal;
+  font-weight: 600;
+  font-size: 1.7rem;
+  margin: 3rem 0 1rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 2px solid var(--border);
+}
+
+.lesson-prose h3 {
+  font-family: var(--font-serif);
+  font-size: 1.3rem;
+  font-weight: 600;
+  margin: 2.2rem 0 0.75rem;
+  color: var(--accent);
+}
+
+.illustration-figure {
+  margin: 2rem 0 2.4rem;
+  padding: 1.4rem 1.6rem;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  width: 100%;
+}
+
+.illustration-figure svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.illustration-caption {
+  margin-top: 0.85rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border);
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+/* Top Course Breadcrumb / Nav */
+.course-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.85rem;
+  margin-bottom: 2rem;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.course-nav .brand {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.course-nav .nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+}
+
+.course-nav a {
+  color: var(--ink-muted);
+  text-decoration: none;
+  border-bottom: 1px dotted var(--border-strong);
+}
+
+.course-nav a:hover {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+/* Tufte Two-Column Layout: Main Column + Margin Notes */
+.tufte-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 68ch) minmax(200px, 28ch);
+  gap: 2.5rem;
+  align-items: start;
+}
+
+.main-col {
+  min-width: 0;
+}
+
+.margin-col {
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  line-height: 1.48;
+  color: var(--ink-muted);
+  position: sticky;
+  top: 1.5rem;
+}
+
+.sidenote {
+  display: block;
+  padding: 0.65rem 0.8rem;
+  margin-bottom: 1rem;
+  background: var(--bg-panel);
+  border-left: 2.5px solid var(--accent);
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+.sidenote strong {
+  color: var(--ink);
+}
+
+@media (max-width: 900px) {
+  .tufte-grid {
+    grid-template-columns: 1fr;
+  }
+  .margin-col {
+    position: static;
+  }
+}
+
+/* Typography */
+.eyebrow {
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  margin: 0 0 0.35rem;
+}
+
+h1 {
+  font-weight: 400;
+  font-size: 2.15rem;
+  line-height: 1.18;
+  margin: 0 0 0.6rem;
+  letter-spacing: -0.01em;
+}
+
+.subtitle {
+  font-size: 1.1rem;
+  font-style: italic;
+  color: var(--ink-muted);
+  margin: 0 0 1.6rem;
+}
+
+h2 {
+  font-weight: 400;
+  font-style: italic;
+  font-size: 1.48rem;
+  margin: 2.2rem 0 0.75rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+h3 {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  margin: 1.5rem 0 0.5rem;
+}
+
+p {
+  margin: 0 0 1rem;
+}
+
+a {
+  color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+cite, .citation {
+  font-family: var(--font-sans);
+  font-style: normal;
+  font-size: 0.74rem;
+  padding: 0.1rem 0.42rem;
+  border-radius: 3px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+/* Code & Tables */
+code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background: var(--bg-code);
+  padding: 0.1em 0.32em;
+  border-radius: 3px;
+}
+
+pre {
+  background: var(--bg-code);
+  border: 1px solid var(--border);
+  padding: 0.9rem 1.05rem;
+  overflow-x: auto;
+  border-radius: 4px;
+  line-height: 1.45;
+  margin: 0.9rem 0 1.2rem;
+}
+
+pre code {
+  background: none;
+  padding: 0;
+  font-size: 0.83rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0 1.5rem;
+  font-size: 0.92rem;
+}
+
+th {
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-align: left;
+  padding: 0.5rem 0.65rem;
+  border-top: 2px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+  background: var(--bg-panel);
+}
+
+td {
+  padding: 0.5rem 0.65rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+tr:last-child td {
+  border-bottom: 2px solid var(--ink);
+}
+
+/* Callout Boxes */
+.callout {
+  padding: 0.85rem 1.05rem;
+  margin: 1.1rem 0;
+  background: var(--bg-panel);
+  border-left: 3px solid var(--ink-muted);
+  border-radius: 0 4px 4px 0;
+}
+
+.callout.trap {
+  background: var(--warn-bg);
+  border-left-color: var(--warn);
+}
+
+.callout.exam-tip {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+}
+
+.callout-title {
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 0.25rem;
+  color: var(--ink);
+}
+
+/* Interactive Widgets Base */
+.widget-box {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  padding: 1.2rem 1.3rem;
+  margin: 1.6rem 0;
+  font-family: var(--font-sans);
+}
+
+.widget-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.9rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.widget-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+
+.score-pill {
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: var(--bg-paper);
+  border: 1px solid var(--border-strong);
+}
+
+.btn {
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 0.42rem 0.85rem;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-paper);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--bg-code);
+}
+
+.btn-primary {
+  background: #a82d2d;
+  color: #fff;
+  border-color: #a82d2d;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #c23b3b;
+  border-color: #c23b3b;
+}
+
+/* 1. True/False Gauntlet Items */
+.tf-item {
+  background: var(--bg-paper);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.85rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.tf-item.correct {
+  border-color: var(--ok-border);
+  background: var(--ok-bg);
+}
+
+.tf-item.wrong {
+  border-color: var(--err-border);
+  background: var(--err-bg);
+}
+
+.tf-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.tf-statement {
+  font-family: var(--font-serif);
+  font-size: 0.98rem;
+  line-height: 1.45;
+  flex: 1;
+}
+
+.tf-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.tf-btn {
+  min-width: 64px;
+}
+
+.tf-btn.selected-ok {
+  background: var(--ok);
+  color: #fff;
+  border-color: var(--ok);
+}
+
+.tf-btn.selected-err {
+  background: var(--err);
+  color: #fff;
+  border-color: var(--err);
+}
+
+.tf-feedback {
+  display: none;
+  margin-top: 0.6rem;
+  padding-top: 0.55rem;
+  border-top: 1px dashed var(--border-strong);
+  font-size: 0.85rem;
+  line-height: 1.48;
+  color: var(--ink);
+}
+
+.tf-feedback.visible {
+  display: block;
+}
+
+/* 2. Equal-Length MCQ */
+.mcq-question {
+  font-family: var(--font-serif);
+  font-size: 1.02rem;
+  margin-bottom: 0.75rem;
+}
+
+.mcq-options {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.mcq-option {
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  padding: 0.6rem 0.85rem;
+  background: var(--bg-paper);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.mcq-option:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.mcq-option.correct {
+  background: var(--ok-bg);
+  border-color: var(--ok);
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.mcq-option.wrong {
+  background: var(--err-bg);
+  border-color: var(--err);
+  color: var(--err);
+}
+
+/* 3. Bug Hunter (Final Exam Sample Q10 Style) */
+.bug-code-list {
+  background: var(--bg-paper);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  margin: 0.75rem 0;
+  overflow: hidden;
+}
+
+.bug-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.28rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  user-select: none;
+}
+
+.bug-line:hover {
+  background: var(--bg-code);
+}
+
+.bug-line.flagged {
+  background: var(--warn-bg);
+  border-left: 3px solid var(--warn);
+}
+
+.bug-line.graded-hit {
+  background: var(--ok-bg);
+  border-left: 3px solid var(--ok);
+}
+
+.bug-line.graded-miss {
+  background: var(--err-bg);
+  border-left: 3px solid var(--err);
+}
+
+.bug-line.graded-fp {
+  background: var(--err-bg);
+  border-left: 3px solid var(--err);
+  text-decoration: wavy underline var(--err);
+}
+
+.line-no {
+  color: var(--ink-faint);
+  min-width: 2.2ch;
+  text-align: right;
+  font-size: 0.75rem;
+}
+
+.line-code {
+  white-space: pre-wrap;
+  flex: 1;
+}
+
+.line-badge {
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.08rem 0.38rem;
+  border-radius: 3px;
+}
+
+/* 4. Handwritten SQL / Code Recall Scratchpad */
+.recall-textarea {
+  width: 100%;
+  min-height: 105px;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  padding: 0.7rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg-paper);
+  color: var(--ink);
+  margin: 0.6rem 0;
+  resize: vertical;
+}
+
+.rubric-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.6rem 0;
+}
+
+.rubric-list li {
+  padding: 0.3rem 0;
+  font-size: 0.86rem;
+}
+
+.solution-reveal {
+  display: none;
+  margin-top: 0.8rem;
+  padding: 0.85rem;
+  background: var(--bg-paper);
+  border: 1px solid var(--ok-border);
+  border-radius: 4px;
+}
+
+.solution-reveal.visible {
+  display: block;
+}
+
+/* 5. Reusable Multi-Scenario Pipeline Stepper (MapReduce, Hive ETL, Multi-Agent) */
+.stepper-scenarios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.85rem;
+}
+
+.stepper-scenario-btn.active {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+
+.stepper-track {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 0.4rem;
+  margin-bottom: 0.9rem;
+}
+
+.stepper-step-btn {
+  text-align: left;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.78rem;
+  background: var(--bg-paper);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.stepper-step-btn.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.stepper-stage-card {
+  display: none;
+  background: var(--bg-paper);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  padding: 0.95rem 1.1rem;
+}
+
+.stepper-stage-card.visible {
+  display: block;
+}
+
+.stepper-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 0.8rem;
+}
+
+/* Footer / Teacher Prompt */
+.lesson-footer {
+  margin-top: 2.8rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--border);
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+}
+
+.ask-teacher-box {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--accent);
+  padding: 0.9rem 1.1rem;
+  margin: 1.4rem 0;
+  border-radius: 0 4px 4px 0;
+}
+
+/* Reusable Starter-vs-Solution File Diff & Memorization Components */
+.diff-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 1.1rem;
+  margin: 1.2rem 0 1.8rem;
+}
+
+.diff-pane {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.diff-pane.before {
+  border-top: 3px solid var(--err);
+}
+
+.diff-pane.after {
+  border-top: 3px solid var(--ok);
+}
+
+.diff-pane-header {
+  padding: 0.55rem 0.9rem;
+  background: var(--bg-code);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.diff-pane.before .diff-pane-header {
+  color: var(--err);
+}
+
+.diff-pane.after .diff-pane-header {
+  color: var(--ok);
+}
+
+.diff-pane pre {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.mem-pill {
+  display: inline-block;
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.14rem 0.5rem;
+  border-radius: 4px;
+  background: var(--ok-bg);
+  color: var(--ok);
+  border: 1px solid var(--ok-border);
+  vertical-align: middle;
+}
+
+.keep-pill {
+  display: inline-block;
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.14rem 0.5rem;
+  border-radius: 4px;
+  background: var(--bg-code);
+  color: var(--ink-muted);
+  border: 1px solid var(--border-strong);
+  vertical-align: middle;
+}
+
+/* Reference Sheet Compact Two-Column Cards & Print Optimization */
+.ref-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1.1rem;
+  margin: 1rem 0;
+}
+
+.ref-card {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-paper);
+  padding: 0.85rem 1rem;
+  border-radius: 4px;
+  break-inside: avoid;
+}
+
+.ref-card h3 {
+  margin-top: 0;
+  color: var(--accent);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.3rem;
+}
+
+@media print {
+  :root {
+    --bg-paper: #ffffff;
+    --bg-panel: #f7f6ee;
+    --bg-code: #f2f1e8;
+    --ink: #161616;
+    --ink-muted: #444;
+    --border: #ccc;
+    --border-strong: #999;
+    --accent: #8b1e1e;
+  }
+  html {
+    font-size: 10.5pt;
+    background: #fff;
+    color: #000;
+  }
+  body {
+    padding: 0;
+    max-width: 100%;
+  }
+  .course-nav, .widget-box, .no-print {
+    display: none !important;
+  }
+  .tufte-grid {
+    grid-template-columns: 1fr 22ch;
+    gap: 1.2rem;
+  }
+  h1 { font-size: 18pt; }
+  h2 { font-size: 13pt; margin-top: 1rem; break-after: avoid; }
+  pre, table, .callout, .ref-card, .sidenote {
+    break-inside: avoid;
+  }
+  a {
+    color: #000;
+    text-decoration: none;
+  }
+}

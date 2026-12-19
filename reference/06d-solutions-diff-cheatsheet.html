@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FRE 7831 Reference 06D &mdash; All 4 Complete Answers &amp; Starter Diffs (HW4, Lab 2, Quiz 2, HW5)</title>
+  <link rel="stylesheet" href="../assets/tufte-course.css">
+</head>
+<body>
+  <nav class="course-nav">
+    <span class="brand">NYU FRE 7831 &middot; Reference 06D (Rapid Memorization Sheet)</span>
+    <div class="nav-links">
+      <a href="04-big-data-hadoop-mapreduce.html">04 Part 4</a>
+      <a href="05-lab2-hive-sql-pyodbc.html">05 Lab 2</a>
+      <a href="06-python-big-o-sqlite-pandas.html">06 Part 6</a>
+      <a href="06d-solutions-diff-cheatsheet.html"><strong>06D All 4 Complete Answers</strong></a>
+      <a href="../lessons/0006d-one-hour-solutions-hw4-lab2-quiz2-hw5.html">Full Walkthrough Lesson &rarr;</a>
+    </div>
+  </nav>
+
+  <header>
+    <p class="eyebrow">Printable Reference Sheet 06D &middot; Complete Code &amp; SQL Answers to Memorize</p>
+    <h1>Homework 4, Lab 2, Quiz 2 &amp; Homework 5 &mdash; Exact File Edits &amp; Full Solutions</h1>
+    <p class="subtitle">Compressed side-by-side reference of every changed line and canonical answer across HW4 (C++ MapReduce), Lab 2 (Hive SQL + <code>pyodbc</code>), Quiz 2 (<code>Queue</code> + <code>Stack</code> + <code>sqlite3</code>), and HW5 (<code>yfinance</code> + EODHD + <code>INSERT OR IGNORE</code>).</p>
+  </header>
+
+  <section>
+    <h2>1. Homework 4 &mdash; The 5 Exact Edits to <code>HW4_NonMapReduceVersion.cpp</code></h2>
+    <div class="ref-grid">
+      <div class="ref-card">
+        <h3>Edits 1–4: Parallel <code>main()</code> (Mappers + Day Set Union + 27 Reducers)</h3>
+<pre><code>// EDIT 1: Add &lt;set&gt;, &lt;vector&gt;, &lt;thread&gt; + const int NUM_THREADS = 26;
+// EDIT 2: Measure 64-bit byte size
+ifstream probe(FILE_NAME, ios::binary | ios::ate);
+long long fileSize = static_cast&lt;long long&gt;(probe.tellg());
+probe.close();
+
+// EDIT 3: Spawn K Mappers (1 private map &amp; set per thread!)
+map&lt;string, pair&lt;long long, double&gt;&gt; MapResults[NUM_THREADS];
+set&lt;string&gt; MapDays[NUM_THREADS];
+int MapRC[NUM_THREADS];
+vector&lt;thread&gt; mappers;
+long long chunk = fileSize / NUM_THREADS;
+for (int i = 0; i &lt; NUM_THREADS; i++) {
+    long long s = i * chunk;
+    long long e = (i == NUM_THREADS - 1) ? fileSize : (i + 1) * chunk;
+    mappers.emplace_back([&amp;, i, s, e]() {
+        MapRC[i] = iExtractTimeIntervalQtyPrice(s, e, MapResults[i], MapDays[i]);
+    });
+}
+for (auto &amp;t : mappers) t.join();
+
+set&lt;string&gt; days;
+for (int i = 0; i &lt; NUM_THREADS; i++)
+    days.insert(MapDays[i].begin(), MapDays[i].end());
+int numDays = days.size(); // 14 trading days (5/1..5/20)
+
+// EDIT 4: 27 Reducers over pre-inserted TimeIntervalQtyPrice keys
+vector&lt;thread&gt; reducers;
+for (auto it0 = TimeIntervalQtyPrice.begin(); it0 != TimeIntervalQtyPrice.end(); ++it0) {
+    string key = it0-&gt;first;
+    auto &amp;res = it0-&gt;second;
+    reducers.emplace_back([&amp;MapResults, key, &amp;res, numDays]() {
+        for (int i = 0; i &lt; NUM_THREADS; i++) {
+            auto it = MapResults[i].find(key); // NEVER operator[]!
+            if (it == MapResults[i].end()) continue;
+            res.first += it-&gt;second.first;
+            if ((int)res.second == 0 &amp;&amp; it-&gt;second.second &gt; 0)
+                res.second = it-&gt;second.second;
+        }
+        res.first /= numDays;
+    });
+}
+for (auto &amp;t : reducers) t.join();</code></pre>
+      </div>
+      <div class="ref-card">
+        <h3>Edit 5: Worker Byte-Range Reader + Untouched File Traps</h3>
+<pre><code>int iExtractTimeIntervalQtyPrice(
+    long long start, long long end,
+    map&lt;string, pair&lt;long long, double&gt;&gt;&amp; QtyPriceMap,
+    set&lt;string&gt;&amp; days)
+{
+    FILE *f = fopen(FILE_NAME.c_str(), "rb"); // own cursor!
+    if (!f) return -1;
+    char buffer[BUF_SIZE], date1[DATE_SIZE+1], time[TIME_SIZE+1];
+    if (start &gt; 0) {
+        fseek(f, start - 1, SEEK_SET);
+        fgets(buffer, BUF_SIZE, f); // snap cleanly to '\n'
+    }
+    long long pos = ftell(f);
+    while (pos &lt; end &amp;&amp; fgets(buffer, BUF_SIZE, f)) {
+        pos += strlen(buffer); // BEFORE *p2 = '\0' chops buffer!
+        // [Untouched C pointer walk extracts Trade, date1, time, price, qty]
+        if (string(date1).compare("21-MAY-2012") &lt; 0) {
+            QtyPriceMap[sConvertToKey(time)].first += qty;
+            days.insert(date1); // replaces date1 != date2 counter!
+        } else if (string(date1).compare("21-MAY-2012") == 0) {
+            if ((int)QtyPriceMap[sConvertToKey(time)].second == 0)
+                QtyPriceMap[sConvertToKey(time)].second = price;
+        }
+    }
+    fclose(f);
+    return 0;
+}</code></pre>
+        <ul>
+          <li><strong>Why 28 rows in <code>sTimePoints[]</code>?</strong> Row 28 (<code>"20:15:00"</code>) is the upper GMT fence so <code>20:00..20:14</code> trades hit <code>sTime &lt; "20:15:00"</code> and return <code>sTimePoints[--i].first</code> = <code>"16:00:00"</code>.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Lab 2 &mdash; All 3 Hive SQL Queries + Shortest <code>pyodbc</code> Solution</h2>
+    <div class="ref-grid">
+      <div class="ref-card">
+        <h3>Hive DDL, Yearly <code>LEFT OUTER JOIN</code> &amp; 26-Year Top 10 SQL</h3>
+<pre><code>-- 1. External Hive DDL (DROP TABLE keeps raw HDFS files!)
+CREATE EXTERNAL TABLE fre7831.stock_dividends (
+    stock_exchange STRING, stock_symbol STRING,
+    dividend_date STRING, dividends FLOAT
+) ROW FORMAT DELIMITED FIELDS TERMINATED BY ','
+STORED AS TEXTFILE LOCATION 'hdfs://namenode:8020/user/hive/stocks/dividends';
+
+-- 2. Yearly Rollup (MUST use LEFT OUTER JOIN, never INNER JOIN!)
+INSERT OVERWRITE TABLE fre7831.stock_yearly_aggregates
+SELECT a.stock_symbol, YEAR(a.trade_date),
+       MAX(a.high), MIN(a.low), AVG(a.close), SUM(b.dividends)
+FROM fre7831.stock_prices a
+LEFT OUTER JOIN fre7831.stock_dividends b
+  ON a.stock_symbol = b.stock_symbol AND a.trade_date = b.dividend_date
+GROUP BY a.stock_symbol, YEAR(a.trade_date);
+
+-- 3. Top 10 stocks paying dividends in ALL 26 years (2000-2025)
+SELECT stock_symbol, SUM(total_dividends) AS total_div
+FROM fre7831.stock_yearly_aggregates
+WHERE year BETWEEN '2000' AND '2025' AND total_dividends &gt; 0
+GROUP BY stock_symbol
+HAVING COUNT(*) = 26
+ORDER BY total_div DESC LIMIT 10;</code></pre>
+      </div>
+      <div class="ref-card">
+        <h3>Cleanest Handwritten <code>pyodbc</code> Return Script (Slides 92–93)</h3>
+<pre><code>import pyodbc
+conn = pyodbc.connect("DSN=Sample Cloudera Hive DSN;", autocommit=True)
+cur = conn.cursor()
+cur.execute("""SELECT stock_symbol, SUM(total_dividends) AS td
+               FROM fre7831.stock_yearly_aggregates
+               WHERE year BETWEEN '2000' AND '2025' AND total_dividends &gt; 0
+               GROUP BY stock_symbol HAVING COUNT(*) = 26
+               ORDER BY td DESC LIMIT 10""")
+top10 = cur.fetchall()
+p_rets, t_rets = [], []
+for sym, td in top10:
+    cur.execute("SELECT close FROM fre7831.stock_prices WHERE stock_symbol=? "
+                "AND YEAR(trade_date)=2000 ORDER BY trade_date ASC LIMIT 1", (sym,))
+    sp = float(cur.fetchone()[0])
+    cur.execute("SELECT close FROM fre7831.stock_prices WHERE stock_symbol=? "
+                "AND YEAR(trade_date)=2025 ORDER BY trade_date DESC LIMIT 1", (sym,))
+    ep = float(cur.fetchone()[0])
+    p_rets.append(((ep - sp) / sp) * 100.0)
+    t_rets.append(((ep - sp + float(td)) / sp) * 100.0)
+
+avg_p = sum(p_rets) / len(p_rets)
+avg_t = sum(t_rets) / len(t_rets)
+div_c = ((avg_t - avg_p) / avg_t * 100.0) if avg_t != 0 else 0.0</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. Quiz 2 &amp; Homework 5 &mdash; Complete Python Solutions</h2>
+    <div class="ref-grid">
+      <div class="ref-card">
+        <h3>Quiz 2: <code>quiz2.py</code> (+ <code>Stack.pop</code> / <code>Queue.dequeue</code>)</h3>
+<pre><code># fre_stack.py: Stack(list).pop -&gt; return super().pop()  [O(1), NOT self.pop()!]
+# fre_queue.py: Queue(list).dequeue -&gt; return self.pop(0) [O(n) left shift]
+with sqlite3.connect(DB_PATH) as conn:
+    cur = conn.cursor()
+    cur.execute("""SELECT Date, Close, Volume FROM DailyTrades
+                   WHERE Symbol = ? AND Date BETWEEN ? AND ?
+                   ORDER BY Date ASC""", (SYMBOL, START_DATE, END_DATE))
+    rows = cur.fetchall()
+
+win, transitions, full_win, prev_state = Queue(), Stack(), 0, None
+for trade_date, close, volume in rows:
+    win.enqueue(close)
+    if len(win) &gt; WINDOW_SIZE:
+        win.dequeue()
+    if len(win) == WINDOW_SIZE:
+        full_win += 1
+        mean = sum(win) / WINDOW_SIZE
+        state = "ABOVE" if close &gt; mean else ("BELOW" if close &lt; mean else "AT")
+        if prev_state is not None and state != prev_state:
+            transitions.push((trade_date, prev_state, state, close, mean, volume))
+        prev_state = state
+
+transition_count = len(transitions) # BEFORE pop() empties stack!
+while not transitions.is_empty():
+    d, f_s, t_s, c, m, v = transitions.pop()
+    print(f"{d}  {f_s}  {t_s}  {c}  {m:.4f}  {int(v)}")</code></pre>
+      </div>
+      <div class="ref-card">
+        <h3>Homework 5: <code>hw5.py</code> (<code>yfinance</code> + EODHD + <code>sqlite3</code>)</h3>
+<pre><code>def insert_or_ignore(table, conn, keys, data_iter):
+    ph = ", ".join(["?"] * len(keys))
+    cols = ", ".join(keys)
+    sql = f"INSERT OR IGNORE INTO {table.name} ({cols}) VALUES ({ph})"
+    conn.executemany(sql, data_iter)
+
+def get_yahoo_data(symbols, begdate, enddate):
+    all_d = []
+    for t in symbols:
+        d = yf.download(t, start=begdate, end=enddate, interval="1d", auto_adjust=False)
+        d = d.stack(level=1, future_stack=True).rename_axis(['Date','Ticker']).reset_index(level=1)
+        all_d.append(d)
+    df = pd.concat(all_d).reset_index().rename(
+        columns={'Ticker': 'Symbol', 'Adj Close': 'Adjusted_close'})
+    df['Date'] = df['Date'].dt.strftime('%Y-%m-%d')
+    return df[['Symbol','Date','Open','High','Low','Close','Adjusted_close','Volume']]
+
+def get_daily_data(api, symbols, start_date, end_date):
+    rows = []
+    for s in symbols:
+        data = api.get_eod_historical_stock_market_data(
+            symbol=s, period='d', from_date=start_date, to_date=end_date, order='a')
+        for r in data: r['symbol'] = s.split('.')[0] # 'IBM.US' -&gt; 'IBM'
+        rows.extend(data)
+    df = pd.DataFrame(rows)
+    df['date'] = pd.to_datetime(df['date']).dt.strftime('%Y-%m-%d')
+    return df[['symbol','date','open','high','low','close','adjusted_close','volume']]
+
+# In main():
+with sqlite3.connect('MarketData.db') as conn: # auto-commits on exit!
+    df_yahoo.to_sql('DailyTrades', conn, if_exists='append', index=False, method=insert_or_ignore)
+    df_daily.to_sql('DailyTrades', conn, if_exists='append', index=False, method=insert_or_ignore)</code></pre>
+      </div>
+    </div>
+  </section>
+</body>
+</html>

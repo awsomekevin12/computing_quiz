@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FRE 7831 Reference 06 &mdash; Python Big-O, Container Internals, Quiz 2 (Stack/Queue), SQLite3 &amp; Pandas/EODHD Cheat Sheet</title>
+  <link rel="stylesheet" href="../assets/tufte-course.css">
+</head>
+<body>
+  <nav class="course-nav">
+    <span class="brand">NYU FRE 7831 &middot; Reference 06</span>
+    <div class="nav-links">
+      <a href="00-glossary-and-syllabus.html">00 Syllabus &amp; Glossary</a>
+      <a href="01-market-data-json-curl.html">01 Part 1 + HW1</a>
+      <a href="04-big-data-hadoop-mapreduce.html">04 Part 4 + HW3/HW4</a>
+      <a href="05-lab2-hive-sql-pyodbc.html">05 Part 5 / Lab 2</a>
+      <a href="06-python-big-o-sqlite-pandas.html"><strong>06 Part 6 + Quiz 2 + HW5</strong></a>
+      <a href="../lessons/0006-python-big-o-and-containers.html">6A: Big-O &rarr;</a>
+      <a href="../lessons/0006b-quiz2-stack-and-queue-walkthrough.html">6B: Quiz 2 &rarr;</a>
+      <a href="../lessons/0006c-hw5-yfinance-eodhd-and-sqlite-walkthrough.html">6C: HW5 &rarr;</a>
+    </div>
+  </nav>
+
+  <header>
+    <p class="eyebrow">Printable Reference Sheet 06 &middot; Lecture Part 6 + Quiz 2 + Sample Final Q10 + Homework 5</p>
+    <h1>Python Big-O, Mutability &amp; Hashability Traps, <code>Stack</code>/<code>Queue</code> &amp; <code>sqlite3</code> Fact Sheet</h1>
+    <p class="subtitle">Compressed exam-day digest of CPython vs. NumPy memory layouts, Slide 23 time complexities, container nesting/hashability rules, Quiz 2 algorithms, and Sample Final Q10 bug checklists.</p>
+  </header>
+
+  <section>
+    <h2>1. Slide 23 Big-O &amp; Memory Layout Master Table (Slides 6&ndash;10, 21&ndash;26)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Operation / Property</th>
+          <th>Python <code>list</code></th>
+          <th>Python <code>tuple</code></th>
+          <th>Python <code>dict</code></th>
+          <th><code>NumPy ndarray</code></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Memory Layout</strong></td>
+          <td>Over-allocated dynamic array of <code>PyObject*</code> pointers</td>
+          <td>Fixed-size immutable array of <code>PyObject*</code> pointers</td>
+          <td><strong>Hash Table</strong> (sparse buckets; <strong>NOT</strong> a list of tuples!)</td>
+          <td>Fixed-size contiguous dense C block of 1 dtype</td>
+        </tr>
+        <tr>
+          <td><strong>Per-Element Overhead</strong></td>
+          <td>High</td>
+          <td>Slightly lower (no spare slots)</td>
+          <td><strong>Very high</strong> (hashes + buckets)</td>
+          <td><strong>Very low</strong> (raw C values)</td>
+        </tr>
+        <tr>
+          <td><strong>Index <code>x[i]</code> / Assign <code>x[i]=v</code></strong></td>
+          <td><em>O</em>(1) / <em>O</em>(1)</td>
+          <td><em>O</em>(1) / <em>Not allowed</em></td>
+          <td>N/A / Avg <em>O</em>(1) by key</td>
+          <td><em>O</em>(1) / <em>O</em>(1)</td>
+        </tr>
+        <tr>
+          <td><strong>Append / Pop End</strong></td>
+          <td><strong>Amortized <em>O</em>(1)</strong> / <em>O</em>(1)</td>
+          <td>N/A</td>
+          <td>N/A</td>
+          <td><strong><em>O</em>(<em>n</em>)</strong> (<code>np.append</code>/<code>delete</code> copies!)</td>
+        </tr>
+        <tr>
+          <td><strong>Insert / Pop Front (<code>i=0</code>)</strong></td>
+          <td><strong><em>O</em>(<em>n</em>)</strong> (shifts <em>n</em> &minus; 1 ptrs)</td>
+          <td>N/A</td>
+          <td>N/A</td>
+          <td><strong><em>O</em>(<em>n</em>)</strong> (allocates + copies)</td>
+        </tr>
+        <tr>
+          <td><strong>Key Lookup / Insert / Delete</strong></td>
+          <td>N/A</td>
+          <td>N/A</td>
+          <td><strong>Avg <em>O</em>(1)</strong> (Worst <em>O</em>(<em>n</em>) on collisions)</td>
+          <td>N/A</td>
+        </tr>
+        <tr>
+          <td><strong>Membership (<code>val in c</code>)</strong></td>
+          <td><strong><em>O</em>(<em>n</em>)</strong> linear scan</td>
+          <td><strong><em>O</em>(<em>n</em>)</strong> linear scan</td>
+          <td><strong>Avg <em>O</em>(1)</strong> (checks keys!)</td>
+          <td><strong><em>O</em>(<em>n</em>)</strong> linear scan</td>
+        </tr>
+        <tr>
+          <td><strong>Iteration / Copy / Sort</strong></td>
+          <td><em>O</em>(<em>n</em>) / <em>O</em>(<em>n</em>) / <em>O</em>(<em>n</em> log <em>n</em>)</td>
+          <td><em>O</em>(<em>n</em>) / <em>O</em>(<em>n</em>) / N/A (<code>sorted(t)</code> &rarr; list)</td>
+          <td><em>O</em>(<em>n</em>) / <em>O</em>(<em>n</em>) / N/A</td>
+          <td><em>O</em>(<em>n</em>) / <em>O</em>(<em>n</em>) / <em>O</em>(<em>n</em> log <em>n</em>)</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="ref-grid">
+      <div class="ref-card">
+        <h3><code>max_distance(S)</code> Benchmark (Slides 6&ndash;10)</h3>
+        <ul>
+          <li><strong><code>max_distance_1</code> &mdash; <em>O</em>(<em>n</em><sup>2</sup>):</strong> Nested loops <code>for x1 in S: for x2 in S:</code> check all <em>n</em><sup>2</sup> pairs (2,071 ms at <em>n</em> = 5,000).</li>
+          <li><strong><code>max_distance_2</code> &mdash; <em>O</em>(<em>n</em>) (Fastest!):</strong> Single pass tracking <code>min_x = float('inf')</code> and <code>max_x = float('-inf')</code> (0.21 ms at <em>n</em> = 5,000, <em>O</em>(1) extra RAM).</li>
+          <li><strong><code>max_distance_3</code> &mdash; <em>O</em>(<em>n</em> log <em>n</em>):</strong> <code>sorted_S = sorted(S); return (sorted_S[0], sorted_S[-1])</code> (0.58 ms at <em>n</em> = 5,000, <em>O</em>(<em>n</em>) extra RAM).</li>
+        </ul>
+      </div>
+      <div class="ref-card">
+        <h3><code>np.array</code> vs. <code>np.asarray</code> &amp; Vectorization (Slides 18&ndash;26)</h3>
+        <ul>
+          <li><strong><code>b = np.array(a)</code>:</strong> <code>copy=True</code> by default &mdash; <strong>always copies</strong> even if <code>a</code> is already an <code>ndarray</code> (<code>a is b</code> &rarr; <strong><code>False</code></strong>).</li>
+          <li><strong><code>c = np.asarray(a)</code>:</strong> Copies <strong>only if needed</strong> &mdash; reuses <code>a</code> if already a matching <code>ndarray</code> (<code>a is c</code> &rarr; <strong><code>True</code></strong>). Neither preserves subclasses.</li>
+          <li><strong>Vectorized math (<code>np.dot(w, x)</code>):</strong> Still <strong><em>O</em>(<em>n</em>)</strong> in Big-O, but runs in compiled C on contiguous memory. NumPy arrays require 1 homogeneous dtype (which <em>can</em> be <code>dtype=object</code>, Slide 18).</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Container Nesting, Mutability, Hashability &amp; <code>collections</code> Rules (Slides 11&ndash;16, 27&ndash;28)</h2>
+    <div class="ref-grid">
+      <div class="ref-card">
+        <h3>Nesting &amp; Hashability Truths</h3>
+        <ul>
+          <li><strong>List of Tuples <code>[("IBM", 131.7), ("GOOG", 717.0)]</code>:</strong> Legal! Returned by <code>cursor.fetchall()</code> and passed to <code>cursor.executemany()</code>. Outer list is mutable (<code>.append()</code> works); inner tuples are immutable; whole list is <strong>unhashable</strong>.</li>
+          <li><strong>Tuple of Lists <code>t = ([1, 2], [3, 4])</code>:</strong> Legal! Outer tuple pointer slots are locked (<code>t[0] = [9]</code> &rarr; <code>TypeError</code>), <strong>but inner list IS mutable in-place</strong> (<code>t[0].append(5)</code> <strong>succeeds!</strong>). However, <code>t</code> is <strong>UNHASHABLE</strong> (<code>TypeError: unhashable type: 'list'</code>) &mdash; <strong>cannot</strong> be a <code>dict</code> key or <code>set</code> item!</li>
+          <li><strong>Who CAN be a <code>dict</code> key / <code>set</code> element?</strong> Only objects immutable <em>all the way down</em>: <code>str</code>, <code>int</code>, <code>float</code>, <code>bool</code>, <code>bytes</code>, <code>None</code>, <code>frozenset</code>, or a <code>tuple</code>/<code>namedtuple</code> containing <strong>only</strong> hashable items. (<code>dict</code> <em>values</em> can be anything, including mutable lists!)</li>
+          <li><strong>Slicing &amp; Sorting:</strong> <code>digits[2:4]</code> is start-inclusive, stop-exclusive (<code>[2, 3]</code>); <code>digits[-1]</code> is last item. <code>lst.sort()</code> sorts in-place and returns <code>None</code>; <code>sorted(x)</code> accepts any iterable and returns a new <code>list</code>.</li>
+        </ul>
+      </div>
+      <div class="ref-card">
+        <h3><code>defaultdict</code> &amp; <code>namedtuple</code> (Slides 27&ndash;28)</h3>
+        <ul>
+          <li><strong><code>collections.defaultdict(factory)</code>:</strong> Subclass of <code>dict</code>; first arg <strong>must be a zero-arg callable</strong> (<code>int</code>&rarr;<code>0</code>, <code>float</code>&rarr;<code>0.0</code>, <code>list</code>&rarr;<code>[]</code>, <code>set</code>&rarr;<code>set()</code>, <code>dict</code>&rarr;<code>{}</code>, <code>lambda: 100</code>&rarr;<code>100</code>). <code>defaultdict(0)</code> raises <code>TypeError</code>! Accessing missing <code>d[k]</code> auto-inserts the default value.</li>
+          <li><strong><code>Quote = namedtuple("Quote", ["ticker", "price", "volume"])</code>:</strong> Subclass of <code>tuple</code>. Access via <code>q.ticker</code> or <code>q[0]</code>; immutable; hashable (if fields are); <strong>no per-instance <code>__dict__</code></strong> (much smaller RAM than regular classes).</li>
+          <li><strong><code>pandas.DataFrame</code> (Slide 39):</strong> Tabular structure with row &amp; column indices; heterogeneous across columns, homogeneous within each column; conceptually a <strong><code>dict</code> of <code>Series</code> sharing the same row index</strong>.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. Quiz 2 <code>Stack(list)</code> &amp; <code>Queue(list)</code> + Sample Final Q10 &amp; HW5 Pipeline (Slides 29&ndash;67)</h2>
+    <div class="ref-grid">
+      <div class="ref-card">
+        <h3><code>Stack</code> (LIFO) &amp; <code>Queue</code> (FIFO) Subclassing <code>list</code></h3>
+<pre><code>class Stack(list):                 # Slide 29 &amp; fre_stack.py
+    def push(self, item):          # Amortized O(1)
+        self.append(item)
+    def pop(self):                 # O(1) — MUST use super().pop()!
+        if not self:
+            raise IndexError("pop from empty Stack")
+        return super().pop()       # self.pop() -&gt; infinite recursion!
+    def peek(self):                # O(1)
+        return self[-1] if self else None
+    def is_empty(self):            # O(1)
+        return len(self) == 0
+
+class Queue(list):                 # fre_queue.py
+    def enqueue(self, item):       # Amortized O(1)
+        self.append(item)
+    def dequeue(self):             # O(n) shift at index 0!
+        return None if self.is_empty() else self.pop(0)
+    def is_empty(self):
+        return len(self) == 0</code></pre>
+        <p style="font-size:0.83rem;margin:0;">
+          <strong>Quiz 2 Pattern:</strong> Query SQLite in ascending time (<code>ORDER BY Date ASC</code>) &rarr; feed FIFO <code>Queue</code> of size <em>W</em> (<em>N</em> &minus; <em>W</em> + 1 full windows, <code>mean = sum(win)/W</code>) &rarr; push transitions/moves to LIFO <code>Stack</code> &rarr; save <code>len(stack)</code> <em>before</em> popping &rarr; <code>while not stack.is_empty(): stack.pop()</code> prints newest-to-oldest (<code>EOD &rarr; SOD</code>)!
+        </p>
+      </div>
+      <div class="ref-card">
+        <h3><code>sqlite3</code>, Sample Final Q10 &amp; HW5 Persistence</h3>
+<pre><code>def insert_or_ignore(table, conn, keys, data_iter):  # Slide 61
+    placeholders = ",".join(["?"] * len(keys))
+    cols = ", ".join(keys)
+    sql = f"INSERT OR IGNORE INTO {table.name} ({cols}) VALUES ({placeholders})"
+    conn.executemany(sql, data_iter)
+
+with sqlite3.connect("MarketData.db") as conn:       # Slide 59
+    df.to_sql("DailyTrades", conn, if_exists="append",
+              index=False, method=insert_or_ignore)</code></pre>
+        <ul>
+          <li><strong>Sample Final Q10 Bug Checklist:</strong> (1) Multiline SQL needs <code>"""..."""</code> (not <code>"..."</code>); (2) <code>?</code> count must match column count; (3) no duplicate PKs in <code>executemany</code> tuples; (4) every tuple must match arity (<code>None</code> &rarr; SQL <code>NULL</code>); (5) <strong><code>connection.commit()</code></strong> (<strong>NO</strong> <code>connection.update()</code>!). <em>Not bugs:</em> mixed-case SQL, trailing <code>;</code>, <code>"C:/..."</code> paths.</li>
+          <li><strong><code>yfinance</code> + EODHD Traps:</strong> Set <code>auto_adjust=False</code> to keep <code>'Adj Close'</code>; flatten <code>MultiIndex</code> columns; rename <code>'Adj Close'</code> &rarr; <code>'Adjusted_close'</code>; never use <code>if_exists='replace'</code>; EODHD intraday converts UTC &rarr; <code>'America/New_York'</code> and drops raw epoch <code>'timestamp'</code> for <code>'%H:%M:%S'</code>.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</body>
+</html>

@@ -1,0 +1,25 @@
+# Large market data files (HW4 SPY tick data ~2.9 GB)
+*SPY_May_2012*
+*SPY*.csv
+*SPY*.zip
+
+# Local API keys & credentials (EODHD tokens)
+**/config.csv
+**/env.py
+.env
+*.env
+
+# Editor & OS metadata
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Compiled binaries & Python cache
+__pycache__/
+*.py[cod]
+*.o
+*.obj
+*.exe
+*.out
+*.pdb
+*.ilk

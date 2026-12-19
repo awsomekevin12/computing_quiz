@@ -1,0 +1,3 @@
+# Time-Boxed Preference for Direct Worked Solutions & Starter-to-Solution File Diffs
+
+When studying under tight exam countdown pressure (~1 hour for multiple coding assignments), withholding code solutions as unspoiled DIY milestones creates unnecessary friction. The learner benefits far more from seeing **complete worked answers upfront**, paired with **side-by-side Before/After diffs** highlighting the exact surgical edits against the starter file and intuitive plain-English explanations of the untouched helper code around those edits. Apply this direct worked-example + diff approach whenever reviewing remaining coding assignments or Lecture 7 code workflows under time constraints.

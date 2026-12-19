@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lesson 0001 — Lecture 1 (Market Data &amp; JSON) + Homework 1</title>
+  <link rel="stylesheet" href="../assets/tufte-course.css">
+</head>
+<body>
+  <nav class="course-nav">
+    <span class="brand">NYU FRE 7831 &middot; Lesson 0001</span>
+    <div class="nav-links">
+      <a href="0001b-part1-exam-simulator.html"><strong>Part 1 Full Exam Simulator (45 T/F)</strong></a>
+      <a href="../reference/00-glossary-and-syllabus.html">00 Syllabus &amp; Glossary</a>
+      <a href="../reference/01-market-data-json-curl.html">01 Part 1 + HW1 Fact Sheet</a>
+    </div>
+  </nav>
+
+  <header>
+    <p class="eyebrow">Lesson 0001 &middot; Strictly Scoped to Lecture Part 1 (Slides 1–78) &amp; Homework 1</p>
+    <h1>Market Data Taxonomy, JSON &amp; HW1 C++ Intraday Pipeline</h1>
+    <p class="subtitle">Every crystallized fact from Lecture 1 and every C++ pattern from HW1 — nothing skipped, nothing mixed in from later lectures.</p>
+  </header>
+
+  <div class="tufte-grid">
+    <main class="main-col">
+
+      <section>
+        <h2>1. Why Market Data Needs a 4-Level Taxonomy (Slides 2–10)</h2>
+        <p>
+          Analysts working with global capital markets face two core challenges: the sheer <strong>volume of traded securities</strong> and the <strong>complexity of content — over 500 statistical facts</strong> per security <span class="citation">Part 1, Slide 2</span>. Every piece of market data is structured through three characteristics: <strong>Entities</strong>, <strong>Attributes</strong>, and <strong>Relationships</strong>.
+        </p>
+        <p>
+          To tame those 500+ attributes, Lecture 1 (drawn from <a href="https://www.elsevier.com/books/market-data-explained/alvarez/978-0-7506-8055-4" target="_blank" rel="noopener">Mark Alvarez, <em>Market Data Explained</em></a> <span class="citation">Slide 78</span>) organizes capital markets data into a <strong>4-level hierarchy</strong> <span class="citation">Slides 5 &amp; 9</span>:
+        </p>
+        <ol>
+          <li><strong>Data classes</strong> (also called <strong>domains</strong>): <em>Reference data</em>, <em>Business data</em>, and <em>Static data</em>.</li>
+          <li><strong>Data subclasses:</strong>
+            <ul>
+              <li><em>Reference data</em> &rarr; <strong>Primary identifiers ("backbone")</strong> and <strong>Data source identifiers</strong>.</li>
+              <li><em>Business data</em> &rarr; <strong>Global business data</strong> and <strong>Asset-specific business data</strong>.</li>
+              <li><em>Static data</em> &rarr; <strong>Global static data</strong> and <strong>Data type-specific static data</strong>.</li>
+            </ul>
+          </li>
+          <li><strong>Data types</strong> (e.g., the 5 Global Business types and 6 Asset-Specific Business types).</li>
+          <li><strong>Data subtypes</strong> (e.g., <em>Dividends</em> under Corporate Actions, or <em>End of day</em> vs. <em>Time and sales</em> under Pricing).</li>
+        </ol>
+
+        <h3>The 6 Asset Classes &amp; Their Exact Subclasses (Slides 4, 26–27)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Asset Class</th>
+              <th>Subclasses Taught on Slides 4 &amp; 27</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. Debt / Fixed Income</strong></td>
+              <td>Loans; Bonds (<em>Government, Corporate, Agency, Municipal, Structured products, Floating rate notes</em>).</td>
+            </tr>
+            <tr>
+              <td><strong>2. Equity</strong></td>
+              <td><em>Common stock, Preferred stock, Rights, Warrants</em>.</td>
+            </tr>
+            <tr>
+              <td><strong>3. Money Market</strong></td>
+              <td><em>Currencies (FX spot &amp; forwards), Short-term paper (Commercial paper, Bankers acceptances), Deposits, Interbank rates, Swaps</em>.</td>
+            </tr>
+            <tr>
+              <td><strong>4. Derivatives</strong></td>
+              <td><em>Options, Futures</em>.</td>
+            </tr>
+            <tr>
+              <td><strong>5. Indices</strong></td>
+              <td><em>Exchanges, Agencies, Bonds, Geographic markets</em>.</td>
+            </tr>
+            <tr>
+              <td><strong>6. Collective Investments</strong></td>
+              <td><em>Mutual funds, Unit investment trusts (UITs), Money market funds, Exchange traded funds (ETFs)</em>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>2. Reference Data, Backbone Relationships &amp; Identifiers (Slides 6, 11–20)</h2>
+        <p>
+          <strong>Reference data</strong> performs exactly two functions: (1) <strong>unique identification</strong> at the issuer, instrument, and market levels, and (2) <strong>basic descriptive information</strong> defining each identified item <span class="citation">Slide 13</span>.
+        </p>
+        <ul>
+          <li><strong>Primary keys ("backbone"):</strong> A universe of identifiers <em>independent from any vendor coding standard</em> across three backbone entities: <strong>Issuer identifier</strong>, <strong>Instrument identifier</strong>, and <strong>Market identifier</strong> <span class="citation">Slides 13–14</span>.</li>
+          <li><strong>Data source identifiers:</strong> External vendor/agency coding schemes that cross-reference to the primary-key backbone <span class="citation">Slides 13, 15</span>.</li>
+          <li><strong>The Backbone E-R Chain (Sample Final Q1):</strong> An optional one-to-one-or-more (<strong>1-to-many</strong>) chain links <code>Issuer &rarr; Instrument &rarr; Market</code>: one corporate <strong>issuer</strong> issues one or more financial <strong>instruments</strong>, which are quoted and traded on at least one or more <strong>markets</strong> <span class="citation">Slides 12, 25</span>.</li>
+          <li><strong>Listing vs. Trading vs. Sponsored ADR:</strong>
+            <ul>
+              <li><code>NYSE:IBM</code> is <em>listed</em> on NYSE, yet <em>trades</em> on NYSE, Nasdaq, Direct Edge, BATS, and other electronic venues <span class="citation">Slide 11</span>.</li>
+              <li><code>TSX:SU</code> &amp; <code>NYSE:SU</code> (Suncor): an actual dual listing via a US <strong>sponsored ADR</strong> (<em>American Depositary Receipt</em> — "sponsored" means the company itself chose to list the US ADR). Both stocks carry <strong>equivalent shareholder rights</strong>; the <strong>only difference is the trading currency</strong> <span class="citation">Slide 11</span>.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Identifier Level</th>
+              <th>Codes You Must Distinguish on True / False</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Issuer IDs</strong><br><span class="citation">Slide 19</span></td>
+              <td>
+                &bull; <strong>DUNS number:</strong> Issued by Dun &amp; Bradstreet; identifies registered corporations globally — <em>closest to an accepted global standard</em>.<br>
+                &bull; <strong>CUSIP6:</strong> The <strong>first 6 characters</strong> of a CUSIP identify the issuer (e.g., <code>38259P</code> for Alphabet).<br>
+                &bull; <strong>Bloomberg Company identifier</strong> &amp; <strong>Reuters Organization identifier</strong>.
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Instrument IDs</strong><br><span class="citation">Slides 16–17</span></td>
+              <td>
+                &bull; <strong>CUSIP:</strong> 9-char US &amp; North America code issued/managed by <strong>Standard &amp; Poor's</strong> on behalf of the <strong>American Bankers Association</strong>. Different share classes of one issuer have <em>different</em> CUSIPs: Alphabet Class A <code>GOOGL = 38259P508</code> vs. Class C <code>GOOG = 38259P706</code>.<br>
+                &bull; <strong>ISIN:</strong> International &nbsp;|&nbsp; <strong>Common</strong> &amp; <strong>Euroclear:</strong> Europe.<br>
+                &bull; <strong>Valoren:</strong> Switzerland (Telekurs SA; both domestic &amp; international).<br>
+                &bull; <strong>Wert:</strong> Germany official clearing code &nbsp;|&nbsp; <strong>SICOVAM:</strong> France.
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Market IDs</strong><br><span class="citation">Slide 18</span></td>
+              <td>
+                &bull; <strong>Ticker symbols:</strong> Alphanumeric codes issued &amp; managed by <em>exchanges</em> (Berkshire's single CUSIP <code>084670108</code> appears as <code>BRK-A</code>, <code>BRK.A</code>, or <code>BRK A</code> depending on the market!).<br>
+                &bull; <strong>QUICK:</strong> Japan &nbsp;|&nbsp; <strong>SEDOL:</strong> London Stock Exchange &nbsp;|&nbsp; <strong>RIC:</strong> Reuters Instrument Code.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>3. Business Data (5 Global + 6 Asset-Specific) &amp; Static Data (Slides 21–57)</h2>
+        <p>
+          Where Reference data is narrow and specific, <strong>Business data</strong> spans the broadest context and holds the <strong>largest number of logical attributes</strong> <span class="citation">Slide 21</span>:
+        </p>
+        <ul>
+          <li><strong>5 Global Business Data Types</strong> <span class="citation">Slides 22, 26–44</span>:
+            <ol>
+              <li><strong>Security descriptive data:</strong> Security details, 6 asset classes, features, classifications, 13 <em>third-party</em> roles (underwriter, trustee, paying/transfer/clearing/escrow agent, registrar, etc. <span class="citation">Slide 29</span>), and <em>Conversion terms</em> (3 concepts: <strong>conversion terms</strong> [exercise rules], <strong>conversion events</strong> [historical + future schedule], <strong>conversion details</strong> [free-form text] <span class="citation">Slide 30</span>).</li>
+              <li><strong>Trading data:</strong>
+                <ul>
+                  <li><em>Pricing data</em> (2 subtypes: <strong>End of day</strong> benchmark vs. <strong>Time and sales</strong> individual trade records with block size, execution price, bid/ask <span class="citation">Slide 32</span>). Note: <strong>Trade facts</strong> are attribute types (open, high, low, bid, ask, last, close, volume) while <strong>Trade value</strong> is the observed number; a <strong>nominal quote</strong> (or <strong>subject quote</strong>) is a <em>non-binding</em> market-maker price estimate <span class="citation">Slide 33</span>.</li>
+                  <li><em>Aggregated data:</em> Total market volume, total turnover, # advancing, # declining, # unchanged, # trades executed, indices <span class="citation">Slides 32, 34</span>.</li>
+                  <li><em>Market rules:</em> Trading calendars, holiday calendars, settlement conventions, regulatory details <span class="citation">Slide 35</span>.</li>
+                </ul>
+              </li>
+              <li><strong>Ratings:</strong> Issued at <strong>two levels</strong> — <em>Security level</em> (actual rating, watch-list status, reviewed ratings) and <em>Corporate level</em> (creditworthiness of issuer) <span class="citation">Slide 38</span>.</li>
+              <li><strong>Issuer &amp; corporate data:</strong> Issuer details; Performance data (Balance sheets, Cash flows, Income statements, Financial ratios); Industry classifications (<strong>SIC, MSCI, GICS, Dow Jones STOXX, ICB</strong>); Ownership <span class="citation">Slides 40–42</span>.</li>
+              <li><strong>Relations &amp; constituents:</strong> Occur at <strong>two levels</strong> — <em>Issuer level</em> (wholly owned subsidiary, minority interest, joint venture) and <em>Instrument level</em> (constituents &amp; weightings of funds, indices, basket securities) <span class="citation">Slide 44</span>.</li>
+            </ol>
+          </li>
+          <li><strong>6 Asset-Specific Business Data Types</strong> <span class="citation">Slides 23, 45–54</span>:
+            <ol>
+              <li><strong>Corporate actions:</strong> Material events split into 3 branches <span class="citation">Slide 47</span> — (a) <em>Execution of terms</em> (dividends, income payments, capital changes, redemptions), (b) <em>Failure to meet contracted terms</em> (missed payment, maturity extensions), (c) <em>General announcements</em> (corporate announcements, news stories, personnel changes).</li>
+              <li><strong>Terms &amp; conditions:</strong> Legal structure &amp; exercise schedules (<strong>primarily fixed income</strong> <span class="citation">Slide 46</span>). On Slide 50's matrix, all 6 subtypes carry <em>Terms</em> and <em>Details</em>, while only <strong>Redemption info, Floating rate notes, and Sinking funds</strong> carry scheduled <em>Events</em>.</li>
+              <li><strong>Payment information:</strong> Guaranteed cash flows / income streams (terms, events, details) <span class="citation">Slide 51</span>.</li>
+              <li><strong>Collective investment details:</strong> Mutual funds/pooled vehicles (management, holdings, performance, risk measures) <span class="citation">Slide 52</span>.</li>
+              <li><strong>Clearing information:</strong> Post-trade order matching &amp; confirmation (clearing details, regulatory conventions, clearing agencies) <span class="citation">Slides 23, 53</span>.</li>
+              <li><strong>Tax information:</strong> Tax treatment of security sales/income <span class="citation">Slides 23, 54</span>.</li>
+            </ol>
+          </li>
+          <li><strong>Static Data ("Domain data" / "Lookup data" / "List of values")</strong> <span class="citation">Slides 8, 55–57</span>: Maps compact feed codes via a <strong>lookup table</strong> to save space &amp; boost processing efficiency. Splits into <strong>Global static data</strong> (<strong>3-char ISO</strong> currency codes, <strong>2- and 3-char ISO</strong> country codes, <strong>MIC</strong> exchange codes, SIC/MSCI codes) and <strong>Data type-specific static data</strong> (proprietary per-feed codes for a single data type).</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>4. JSON Specification, EODHD Feeds &amp; HW1 C++ Pipeline (Slides 58–77 &amp; HW1)</h2>
+        <p>
+          <strong>JSON</strong> (<a href="https://datatracker.ietf.org/doc/html/rfc8259" target="_blank" rel="noopener">RFC 8259</a>) is a plain-text, self-describing, hierarchical data-interchange format. Though based on a subset of JavaScript, it is <strong>completely language-independent</strong>, and is lighter and faster than XML because it has <strong>less syntax and no semantics</strong> <span class="citation">Slides 58–59</span>.
+        </p>
+        <ul>
+          <li><strong>6 JSON Data Types</strong> <span class="citation">Slides 60–65</span>:
+            (1) <strong>Object <code>{ }</code></strong> — <em>unordered</em> <code>"name": value</code> pairs (`:` after name, `,` between pairs);
+            (2) <strong>Array <code>[ ]</code></strong> — <em>ordered</em> collection of values;
+            (3) <strong>String</strong> — 0+ Unicode characters in <strong><code>"double quotes"</code></strong> with backslash <code>\</code> escapement;
+            (4) <strong>Number</strong> — Integer, Real, or Scientific; <strong>no Octal, no Hex, and no <code>NaN</code> or <code>Infinity</code> (use <code>null</code> instead)</strong>;
+            (5) <strong>Boolean</strong> — lowercase <code>true</code> / <code>false</code>;
+            (6) <strong>Null</strong> — lowercase <code>null</code>.</li>
+          <li><strong>EODHD REST Feed Details</strong> <span class="citation">Slides 71–74</span>: Response header is <code>content-type: application/json</code>. Free test accounts only include <strong>1 year</strong> of daily EOD data and <strong>do not include intraday data</strong>. Daily JSON has <code>date</code> + <code>adjusted_close</code>; Intraday JSON has <code>timestamp</code> (Unix epoch seconds in UTC, <code>gmtoffset: 0</code>, e.g., <code>13:30:00</code> UTC = <code>09:30:00</code> NY EDT market open) and <strong>no</strong> <code>adjusted_close</code>.</li>
+        </ul>
+
+        <h3>Every Testable C++ Detail in HW1 (<code>Util.cpp</code>, <code>Stock.h</code>, <code>MarketData.cpp</code>, <code>MarketDataJson.cpp</code>, <code>Makefile</code>)</h3>
+        <pre><code>// 1. CSV Config Parsing into std::map&lt;string, string&gt; (HW1 Util.cpp)
+ifstream fin(config_file, ios::in);
+string line, name, value;
+while (getline(fin, line)) {
+    stringstream sin(line);
+    getline(sin, name, ',');
+    getline(sin, value);
+    config_map.insert(pair&lt;string, string&gt;(name, value));
+}
+// In main(): const map&lt;string, string&gt; configMap = ProcessConfigData("config.csv");
+// Must access via configMap.at("symbol") or configMap.find(k) != configMap.end()
+// (configMap["symbol"] won't compile on a const map because operator[] inserts missing keys!)
+
+// 2. friend operator&lt;&lt; Overloading (Part 1 Slide 76 &amp; HW1 Stock.h)
+// Declared friend so non-member operator&lt;&lt; can read private members; returns ostream&amp; for chaining:
+friend ostream&amp; operator &lt;&lt; (ostream&amp; out, const IntradayTrade&amp; t);
+
+// 3. libcurl + JsonCpp + NY Timezone Conversion (Part 1 Slide 75 &amp; HW1 MarketData.cpp)
+size_t WriteCallback(void* contents, size_t size, size_t nmemb, void* userp) {
+    ((string*)userp)-&gt;append((char*)contents, size * nmemb);
+    return size * nmemb; // libcurl aborts if return value != size * nmemb
+}
+// curl_global_init(CURL_GLOBAL_ALL) -&gt; curl_easy_init() -&gt; curl_easy_setopt(...) -&gt;
+// curl_easy_perform(handle) == CURLE_OK -&gt; curl_easy_cleanup(handle)
+// Note: CURLOPT_USERAGENT mimics Firefox (Slide 73); CURLOPT_SSL_VERIFYPEER/HOST set to 0.
+
+Json::Reader reader; Json::Value root;
+reader.parse(read_buffer.c_str(), read_buffer.c_str() + read_buffer.size(), root);
+setenv("TZ", "America/New_York", 1);
+tzset();
+for (Json::Value::const_iterator itr = root.begin(); itr != root.end(); itr++) {
+    time_t t = (*itr)["timestamp"].asInt64();
+    struct tm* ny_tm = localtime(&amp;t);
+    char datetime[128] = {0};
+    strftime(datetime, sizeof(datetime), "%Y-%m-%d %H:%M:%S", ny_tm);
+}
+// Makefile linker rule: $(LIBS) (-lcurl -lsqlite3 -ljsoncpp) MUST come AFTER $(OBJECTS)!</code></pre>
+      </section>
+
+      <hr style="border:0;border-top:1px solid var(--border);margin:2rem 0;">
+
+      <!-- SKILL DRILL A: 20-QUESTION T/F GAUNTLET -->
+      <section>
+        <h2>5. Skill Drill A — 20-Question Lecture 1 + HW1 True/False Gauntlet</h2>
+        <p>Every item below tests a specific factual boundary from Part 1 (Slides 1–78) or HW1. Aim for 20/20; use <strong>Drill Missed</strong> to re-test any slips.</p>
+
+        <div class="widget-box" data-tf-gauntlet data-title="Part 1 + HW1 Exhaustive True / False Gauntlet (20 Items)">
+          <div class="tf-item" data-answer="true" data-explain="Slide 2 states the two core challenges are security volume and content complexity (over 500 statistical facts), modeled by 3 characteristics: Entities, Attributes, and Relationships." data-cite="Part 1, Slide 2">
+            <div class="tf-statement">The three fundamental structural characteristics of market data are <em>Entities</em>, <em>Attributes</em>, and <em>Relationships</em>.</div>
+          </div>
+
+          <div class="tf-item" data-answer="false" data-explain="Reference data has TWO subclasses: Primary identifiers ('backbone') and Data source identifiers. Global and Asset-specific are the two subclasses of Business data." data-cite="Part 1, Slides 9 &amp; 13">
+            <div class="tf-statement">Reference data is divided into two subclasses called <em>Global reference data</em> and <em>Asset-specific reference data</em>.</div>
+          </div>
+
+          <div class="tf-item" data-answer="true" data-explain="Business data spans a much broader universe of context than Reference data and contains the largest number of logical attributes." data-cite="Part 1, Slide 21">
+            <div class="tf-statement">Among the three fundamental market data classes, Business data contains the largest number of logical attributes.</div>
+          </div>
+
+          <div class="tf-item" data-answer="false" data-explain="Full 9-character CUSIP identifies an INSTRUMENT (Alphabet's GOOGL is 38259P508 while GOOG is 38259P706). Only the first 6 characters (CUSIP6 = 38259P) identify the corporate issuer." data-cite="Part 1, Slides 16–19">
+            <div class="tf-statement">A full 9-character CUSIP identifies the corporate issuer, so Alphabet's Class A (<code>GOOGL</code>) and Class C (<code>GOOG</code>) shares have the exact same 9-character CUSIP.</div>
+          </div>
+
+          <div class="tf-item" data-answer="true" data-explain="Slide 19 states that the DUNS number (issued by Dun &amp; Bradstreet) identifies registered corporations globally and is the closest thing to an accepted global issuer standard." data-cite="Part 1, Slide 19">
+            <div class="tf-statement">The DUNS number issued by Dun &amp; Bradstreet is an issuer identifier for registered corporations globally.</div>
+          </div>
+
+          <div class="tf-item" data-answer="false" data-explain="They are swapped! QUICK codes are used in Japan, whereas SEDOL codes are issued by the London Stock Exchange." data-cite="Part 1, Slide 18">
+            <div class="tf-statement">SEDOL codes are market identifiers used in Japan, whereas QUICK codes are issued by the London Stock Exchange.</div>
+          </div>
+
+          <div class="tf-item" data-answer="true" data-explain="Valoren covers Switzerland (Telekurs SA), Wert is the official clearing code for Germany, and SICOVAM covers France." data-cite="Part 1, Slide 16">
+            <div class="tf-statement">Among European instrument identifiers, <em>Valoren</em> is associated with Switzerland, <em>Wert</em> with Germany, and <em>SICOVAM</em> with France.</div>
+          </div>
+
+          <div class="tf-item" data-answer="true" data-explain="For a sponsored US ADR (such as Suncor SU on TSX and NYSE), the US ADR and home shares carry equivalent rights; the only difference is the trading currency." data-cite="Part 1, Slide 11">
+            <div class="tf-statement">A dual-listed company's sponsored US ADR and its domestic stock are equivalent in shareholder rights, differing only in trading currency.</div>
+          </div>
+
+          <div class="tf-item" data-answer="false" data-explain="Ratings are issued at TWO levels: Security level (instrument risk, watch-list status, reviewed ratings) and Corporate level (issuer creditworthiness)." data-cite="Part 1, Slide 38">
+            <div class="tf-statement">Under Global Business Data, credit ratings are issued only at the corporate issuer level and never at the individual security level.</div>
+          </div>
+
+          <div class="tf-item" data-answer="true" data-explain="Slide 33 defines a nominal quote (also called a subject quote) as a non-binding price given by market makers to estimate the value of a proposed trade." data-cite="Part 1, Slide 33">
+            <div class="tf-statement">A nominal quote (also called a subject quote) is a non-binding price estimate provided by a market maker.</div>
+          </div>
+
+          <div class="tf-item" data-answer="false" data-explain="Corporate actions (dividends, redemptions, missed payments, announcements) belong to Asset-specific business data, NOT Global business data or Reference data." data-cite="Part 1, Slides 23 &amp; 46–47">
+            <div class="tf-statement">Corporate actions such as dividends and maturity extensions are classified under Reference data.</div>
+          </div>
+
+          <div class="tf-item" data-answer="true" data-explain="Static data (also called domain tables, lookup data, or list of values) stores definitions for coded feed values; Global static data includes 3-char ISO currencies, 2/3-char ISO countries, and MIC exchange codes." data-cite="Part 1, Slides 8, 55–56">
+            <div class="tf-statement">Static data (also known as "domain tables" or "lookup data") includes ISO currency codes, ISO country codes, and Market Identification Codes (MIC).</div>
+          </div>
+
+          <div class="tf-item" data-answer="false" data-explain="A JSON Object { } is an UNORDERED set of name/value pairs; a JSON Array [ ] is an ordered collection of values." data-cite="Part 1, Slides 60 &amp; 62">
+            <div class="tf-statement">In JSON syntax, an Object wrapped in <code>{ }</code> is an ordered collection of name/value pairs.</div>
+          </div>
+
+          <div class="tf-item" data-answer="false" data-explain="JSON Numbers forbid Octal, Hex, NaN, and Infinity. Non-finite values must be written as lowercase null." data-cite="Part 1, Slide 64">
+            <div class="tf-statement">JSON Numbers natively support hexadecimal literals as well as <code>NaN</code> and <code>Infinity</code>.</div>
+          </div>
+
+          <div class="tf-item" data-answer="true" data-explain="Slide 58 &amp; 59 note JSON is based on a subset of JavaScript, is completely language-independent, and is lighter and faster than XML with less syntax and no semantics." data-cite="Part 1, Slides 58–59">
+            <div class="tf-statement">JSON is completely language-independent and is lighter and faster than XML because it has less syntax and no semantics.</div>
+          </div>
+
+          <div class="tf-item" data-answer="false" data-explain="JSON strings and object keys MUST be wrapped in double quotes (&quot;...&quot;); single quotes are invalid JSON." data-cite="Part 1, Slide 64">
+            <div class="tf-statement">Valid JSON allows object keys and string values to use either single quotes or double quotes.</div>
+          </div>
+
+          <div class="tf-item" data-answer="false" data-explain="Slide 71 explicitly warns that EODHD's free test account is limited to 1 year of EOD data and intraday trading data is NOT included." data-cite="Part 1, Slide 71">
+            <div class="tf-statement">EODHD's free test account provides 30+ years of daily EOD history plus 5-minute intraday JSON feeds.</div>
+          </div>
+
+          <div class="tf-item" data-answer="true" data-explain="In C++, std::map::operator[] is non-const because it inserts a default-constructed value when a key is absent; on a const std::map you must use .at(key) or .find(key)." data-cite="HW1 MarketDataJson.cpp lines 19–36">
+            <div class="tf-statement">In C++, <code>configMap["symbol"]</code> fails to compile if <code>configMap</code> is declared <code>const std::map&lt;string, string&gt;</code>, whereas <code>configMap.at("symbol")</code> compiles cleanly.</div>
+          </div>
+
+          <div class="tf-item" data-answer="true" data-explain="libcurl verifies that WriteCallback returns the exact byte count passed in (size * nmemb); returning anything else aborts the transfer with CURLE_WRITE_ERROR." data-cite="HW1 Util.cpp lines 41–46">
+            <div class="tf-statement">In HW1, <code>WriteCallback</code> must return <code>size * nmemb</code> after appending the chunk to the string buffer.</div>
+          </div>
+
+          <div class="tf-item" data-answer="true" data-explain="Because ostream&amp; is the left-hand operand of cout &lt;&lt; trade, operator&lt;&lt; cannot be a member of IntradayTrade; declaring it friend grants access to private fields while returning ostream&amp; supports chaining." data-cite="Part 1, Slide 76 &amp; HW1 Stock.h">
+            <div class="tf-statement">In <code>IntradayTrade</code>, <code>operator&lt;&lt;</code> is declared as a <code>friend</code> function returning <code>ostream&amp;</code> so it can access private fields and support chained output like <code>cout &lt;&lt; t &lt;&lt; endl</code>.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SKILL DRILL B: 4 ZERO-CLUE EQUAL-LENGTH MCQs -->
+      <section>
+        <h2>6. Skill Drill B — Zero-Clue Precision MCQs</h2>
+        <p>Every choice within a question has the exact same word count and character count.</p>
+
+        <div class="widget-box" data-mcq>
+          <div class="widget-header">
+            <span class="widget-title">MCQ 1 &middot; Global vs. Asset-Specific Business Data (Slides 22–23)</span>
+          </div>
+          <div class="mcq-question">Which category is one of the five Global Business Data types rather than Asset-Specific Business Data?</div>
+          <div class="mcq-options">
+            <button type="button" class="mcq-option" data-correct="false" data-explain="Corporate actions are one of the six Asset-Specific Business Data types (Slide 23).">Corporate actions records</button>
+            <button type="button" class="mcq-option" data-correct="true" data-explain="Security descriptive data is one of the five Global Business Data types alongside Trading, Ratings, Issuer &amp; corporate, and Relations &amp; constituents (Slide 22).">Security descriptive data</button>
+            <button type="button" class="mcq-option" data-correct="false" data-explain="Clearing &amp; settlement rules belong under Asset-Specific Business Data (Slides 23 &amp; 46).">Clearing settlement rules</button>
+            <button type="button" class="mcq-option" data-correct="false" data-explain="Contracted payment streams belong under Asset-Specific Business Data (Slides 23 &amp; 46).">Contracted payment stream</button>
+          </div>
+          <div class="tf-feedback"></div>
+        </div>
+
+        <div class="widget-box" data-mcq>
+          <div class="widget-header">
+            <span class="widget-title">MCQ 2 &middot; Corporate Issuer Identifiers (Slides 16–19)</span>
+          </div>
+          <div class="mcq-question">Which identifier uniquely represents a corporate issuer globally rather than an instrument or exchange?</div>
+          <div class="mcq-options">
+            <button type="button" class="mcq-option" data-correct="false" data-explain="Full 9-digit CUSIP identifies an instrument; only CUSIP6 (first 6 characters) identifies the issuer (Slides 16 &amp; 19).">Standard nine-digit CUSIP id</button>
+            <button type="button" class="mcq-option" data-correct="false" data-explain="SEDOL codes are market identifiers issued by the London Stock Exchange (Slide 18).">London Stock Exchange SEDOLs</button>
+            <button type="button" class="mcq-option" data-correct="true" data-explain="Issued by Dun &amp; Bradstreet, the DUNS number identifies registered corporations globally (Slide 19).">Global corporate DUNS number</button>
+            <button type="button" class="mcq-option" data-correct="false" data-explain="ISIN is an international instrument identifier, not an issuer identifier (Slide 16).">International ISIN code type</button>
+          </div>
+          <div class="tf-feedback"></div>
+        </div>
+
+        <div class="widget-box" data-mcq>
+          <div class="widget-header">
+            <span class="widget-title">MCQ 3 &middot; JSON Numeric Edge Cases (Slide 64)</span>
+          </div>
+          <div class="mcq-question">How must non-finite numeric values such as <code>NaN</code> or <code>Infinity</code> be represented in valid JSON?</div>
+          <div class="mcq-options">
+            <button type="button" class="mcq-option" data-correct="false" data-explain="Uppercase NULL is C/SQL syntax and is invalid in JSON.">Use unquoted uppercase NULL</button>
+            <button type="button" class="mcq-option" data-correct="false" data-explain="Titlecase None is Python syntax and is invalid in JSON.">Use unquoted titlecase None</button>
+            <button type="button" class="mcq-option" data-correct="true" data-explain="Slide 64 explicitly specifies: 'No NaN or Infinity – Use null instead' (lowercase unquoted null).">Use unquoted lowercase null</button>
+            <button type="button" class="mcq-option" data-correct="false" data-explain="JSON forbids IEEE 754 NaN/Infinity tokens altogether (Slide 64).">Use standard IEEE754 symbol</button>
+          </div>
+          <div class="tf-feedback"></div>
+        </div>
+
+        <div class="widget-box" data-mcq>
+          <div class="widget-header">
+            <span class="widget-title">MCQ 4 &middot; Corporate Action Branches (Slide 47)</span>
+          </div>
+          <div class="mcq-question">Under Slide 47's Corporate Actions tree, which item falls under <em>Failure to meet contracted terms</em>?</div>
+          <div class="mcq-options">
+            <button type="button" class="mcq-option" data-correct="false" data-explain="Capital changes fall under Notification of execution of terms (Slide 47).">Ordinary capital changes</button>
+            <button type="button" class="mcq-option" data-correct="true" data-explain="Slide 47 lists 'Missed payment' and 'Maturity extensions' under Failure to meet contracted terms.">Bond maturity extensions</button>
+            <button type="button" class="mcq-option" data-correct="false" data-explain="Personnel changes fall under General announcements (Slide 47).">Senior personnel changes</button>
+            <button type="button" class="mcq-option" data-correct="false" data-explain="Redemptions fall under Notification of execution of terms (Slide 47).">Regular bond redemptions</button>
+          </div>
+          <div class="tf-feedback"></div>
+        </div>
+      </section>
+
+      <!-- SKILL DRILL C: SHORT ANSWER RECALL -->
+      <section>
+        <h2>7. Skill Drill C — Handwritten Short Answer (Sample Final Q1)</h2>
+        <div class="widget-box" data-recall>
+          <div class="widget-header">
+            <span class="widget-title">Closed-Book Short Answer &middot; Part 1 Slide 25 / Sample Final Q1</span>
+          </div>
+          <p style="font-family:var(--font-serif);margin-bottom:0.5rem;">
+            <strong>Prompt:</strong> <em>"Briefly describe the relationship among different market data shown in the Capital Markets Data diagram."</em>
+          </p>
+          <textarea class="recall-textarea" placeholder="Type (or write on paper) your closed-book explanation before checking..."></textarea>
+          <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Solution</button>
+
+          <div class="solution-reveal">
+            <p><strong>Official Answer Key Wording:</strong></p>
+            <blockquote style="margin:0.5rem 0;padding-left:0.8rem;border-left:3px solid var(--ok);font-family:var(--font-serif);">
+              "One-to-many relationship such as an issuer could issue one or more financial instruments which are quoted and traded on at least one or more financial markets."
+            </blockquote>
+            <p style="margin:0.6rem 0 0;font-size:0.85rem;"><strong>Full Structural Picture (Slide 25):</strong> Within Reference data, one data source maps to many issuer/instrument/market source identifiers, which cross-reference the primary-identifier backbone (<code>Issuer 1 &rarr; 1..* Instrument 1 &rarr; 1..* Market</code>). Those backbone keys link 1-to-many to Global Business Data (Issuer &rarr; corporate info, ratings, relations; Instrument &rarr; security descriptive, ratings, relations; Market &rarr; trading data) and Asset-Specific Business Data, all underpinned by Static lookup data.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- SKILL DRILL D: HW1 C++ BUG HUNTER -->
+      <section>
+        <h2>8. Skill Drill D — HW1 C++ Bug-Hunter (4 Bugs, False Positives Penalized!)</h2>
+        <p>Click <strong>only</strong> the lines with genuine C++ / <code>libcurl</code> / <code>JsonCpp</code> errors. Marking a valid line deducts 1 point.</p>
+
+        <div class="widget-box" data-bug-hunter>
+          <div class="widget-header">
+            <span class="widget-title">HW1 Intraday Pipeline &middot; Find All 4 Bugs</span>
+            <div style="display:flex;gap:0.5rem;">
+              <button type="button" class="btn btn-primary" data-grade-bugs>Grade My Circles</button>
+              <button type="button" class="btn" data-reset-bugs>Reset</button>
+            </div>
+          </div>
+
+          <div class="bug-code-list">
+            <div class="bug-line" data-bug="false" data-fix="Exact libcurl CURLOPT_WRITEFUNCTION callback signature from HW1 Util.h.">size_t WriteCallback(void* contents, size_t size, size_t nmemb, void* userp) {</div>
+            <div class="bug-line" data-bug="false" data-fix="Valid pointer casts and string::append(char*, len) from HW1 Util.cpp.">    ((string*)userp)-&gt;append((char*)contents, size * nmemb);</div>
+            <div class="bug-line" data-bug="true" data-fix="Must return size * nmemb; returning 0 tells libcurl 0 bytes were written and aborts with CURLE_WRITE_ERROR!">    return 0;</div>
+            <div class="bug-line" data-bug="false" data-fix="Closing brace is valid.">}</div>
+            <div class="bug-line" data-bug="false" data-fix="Valid signature from HW1 MarketData.h.">void PullIntraday(const string&amp; url_request, string&amp; read_buffer, Stock&amp; stock) {</div>
+            <div class="bug-line" data-bug="false" data-fix="Valid handle creation.">    CURL* handle = curl_easy_init();</div>
+            <div class="bug-line" data-bug="true" data-fix="libcurl is a C API: CURLOPT_URL requires url_request.c_str() (const char*), not a std::string!">    curl_easy_setopt(handle, CURLOPT_URL, url_request);</div>
+            <div class="bug-line" data-bug="false" data-fix="Passing WriteCallback function pointer is valid.">    curl_easy_setopt(handle, CURLOPT_WRITEFUNCTION, WriteCallback);</div>
+            <div class="bug-line" data-bug="true" data-fix="CURLOPT_WRITEDATA expects a pointer (&amp;read_buffer) so void* userp receives the string's address!">    curl_easy_setopt(handle, CURLOPT_WRITEDATA, read_buffer);</div>
+            <div class="bug-line" data-bug="false" data-fix="Valid execution and cleanup.">    curl_easy_perform(handle); curl_easy_cleanup(handle);</div>
+            <div class="bug-line" data-bug="false" data-fix="Valid JsonCpp reader and root Value.">    Json::Reader reader; Json::Value root;</div>
+            <div class="bug-line" data-bug="false" data-fix="Exact HW1 MarketData.cpp reader.parse(begin, end, root) call.">    reader.parse(read_buffer.c_str(), read_buffer.c_str() + read_buffer.size(), root);</div>
+            <div class="bug-line" data-bug="false" data-fix="Exact Part 1 Slide 75 NY timezone configuration.">    setenv("TZ", "America/New_York", 1); tzset();</div>
+            <div class="bug-line" data-bug="false" data-fix="Valid Json::Value::const_iterator loop over the root JSON array.">    for (Json::Value::const_iterator itr = root.begin(); itr != root.end(); itr++) {</div>
+            <div class="bug-line" data-bug="true" data-fix="Must dereference itr before key lookup: (*itr)[&quot;timestamp&quot;].asInt64(), NOT itr[&quot;timestamp&quot;]!">        time_t t = itr["timestamp"].asInt64();</div>
+            <div class="bug-line" data-bug="false" data-fix="Valid localtime(&amp;t) and closing braces.">        struct tm* ny_tm = localtime(&amp;t); } }</div>
+          </div>
+
+          <div class="tf-feedback" data-bug-result></div>
+        </div>
+      </section>
+
+      <div class="ask-teacher-box">
+        <strong>Your Next Step (One Lesson at a Time):</strong><br>
+        Refresh this page in your browser, run through the 20 T/F items, 4 MCQs, Q1 short answer, and HW1 C++ Bug-Hunter, then tell me your scores and any questions on Lecture 1 + HW1. Only after you feel 100% locked in on Lesson 1 will I open <code>Part 2-Relational Database &amp; Sqlite3 (2).pdf</code> + <code>HW2</code> to build Lesson 0002!
+      </div>
+
+      <footer class="lesson-footer">
+        <p><strong>Primary Source for Lesson 0001:</strong> <a href="../All%20lectures/Part%201-Market%20Data%20&%20JSON%20(4).pdf"><code>Part 1-Market Data &amp; JSON (4).pdf</code></a> (Slides 1–78) &amp; <a href="../All%20Homeworks/fre7831-fall2026-fre7831-hw01-awsomekevin12/MarketData.cpp"><code>HW1/MarketData.cpp</code></a>. Printable summary: <a href="../reference/01-market-data-json-curl.html">Reference Sheet 01</a>.</p>
+      </footer>
+    </main>
+
+    <aside class="margin-col">
+      <div class="sidenote">
+        <strong>Strict Scope</strong><br>
+        This lesson and Reference 01 cover <em>100% of Lecture Part 1 (Slides 1–78) + Homework 1</em> — nothing skipped, and nothing mixed in from later decks.
+      </div>
+
+      <div class="sidenote">
+        <strong>Slide 50 Fixed-Income Matrix</strong><br>
+        Under <em>Terms &amp; conditions</em>, all 6 subtypes have <strong>Terms</strong> &amp; <strong>Details</strong>, but only 3 have scheduled <strong>Events</strong>: <em>Redemption info</em>, <em>Floating rate notes</em>, and <em>Sinking funds</em> (NOT Summary, Munis, or Structured products).
+      </div>
+
+      <div class="sidenote">
+        <strong>Slide 74 &rarr; 77 UTC Offset</strong><br>
+        EODHD intraday JSON reports <code>"gmtoffset": 0</code> and <code>"2026-05-26 13:30:00"</code> (UTC). After <code>setenv("TZ", "America/New_York", 1)</code> + <code>localtime(&amp;t)</code>, HW1 prints <code>09:30:00</code> (NY EDT market open = UTC &minus; 4).
+      </div>
+
+      <div class="sidenote">
+        <strong>Makefile Link Order Trap</strong><br>
+        In <code>HW1/Makefile</code>, <code>LIBS = -lcurl -lsqlite3 -ljsoncpp</code> must appear <strong>after</strong> <code>$(OBJECTS)</code> so the GNU linker resolves undefined symbols left-to-right.
+      </div>
+    </aside>
+  </div>
+
+  <script src="../assets/exam-widgets.js"></script>
+</body>
+</html>

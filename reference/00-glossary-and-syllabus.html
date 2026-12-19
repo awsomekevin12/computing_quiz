@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FRE 7831 Reference 00 — Master Study Plan &amp; Official Glossary</title>
+  <link rel="stylesheet" href="../assets/tufte-course.css">
+</head>
+<body>
+  <nav class="course-nav">
+    <span class="brand">NYU FRE 7831 &middot; Reference 00</span>
+    <div class="nav-links">
+      <a href="00-glossary-and-syllabus.html"><strong>00 Syllabus &amp; Glossary</strong></a>
+      <a href="01-market-data-json-curl.html">01 Market Data &amp; JSON</a>
+      <a href="../lessons/0001-market-data-and-json.html">Lesson 0001 &rarr;</a>
+    </div>
+  </nav>
+
+  <header>
+    <p class="eyebrow">Printable Master Reference &middot; Closed-Book Final Exam Prep</p>
+    <h1>Course Roadmap &amp; Official FRE 7831 Glossary</h1>
+    <p class="subtitle">Six tightly-scoped interactive lessons covering all 7 lecture decks, quizzes, and homeworks — plus the authoritative nomenclature used on the exam.</p>
+  </header>
+
+  <section>
+    <h2>1. The 6-Lesson Mastery Roadmap (2–3 Day Schedule)</h2>
+    <p>Every lesson targets a distinct block of the closed-book paper exam (40 True/False + Short Answer/Diagrams + SQL + C++/Python) and produces a printable cheat sheet in <code>./reference/</code>.</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Lesson</th>
+          <th>Primary Sources Covered</th>
+          <th>Exam Question Types Unlocked</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong><a href="../lessons/0001-market-data-and-json.html">Lesson 0001</a></strong><br>Market Data, JSON &amp; C++ <code>libcurl</code>/<code>JsonCpp</code></td>
+          <td>Part 1 (Slides 1–78), Part 3 (ETL), HW1, Sample Final Q1</td>
+          <td>T/F on Market Data classes &amp; identifiers; JSON syntax/type traps; Q1 Capital Markets E-R short answer; C++ <code>WriteCallback</code>, <code>Json::Value</code> &amp; NY timezone code.</td>
+        </tr>
+        <tr>
+          <td><strong>Lesson 0002</strong><br>Relational Databases, E-R Normalization &amp; SQL Mastery</td>
+          <td>Part 2 (Slides 1–42), Part 3 (<code>MarketData.db</code>), HW2, Lab 1, Quiz 1 (Samples 1 &amp; 2), Sample Final Q2–Q4</td>
+          <td>T/F on RDBMS &amp; SQLite3; Flat-Table-to-4-Table E-R normalization; Pairs-trading &amp; multi-table SQL writing/explaining (<code>round</code>, <code>printf</code>, <code>GROUP BY</code>, cascades); C++ <code>sprintf</code> + <code>sqlite3_exec</code>/<code>sqlite3_get_table</code>.</td>
+        </tr>
+        <tr>
+          <td><strong>Lesson 0003</strong><br>Big Data, Hadoop, MapReduce &amp; HiveQL</td>
+          <td>Part 4 (Slides 1–43), Part 5 (HiveQL &amp; Python cursor query), Sample Final Q5, Q6, Q8</td>
+          <td>T/F on Big Data Vs, <strong>schema-on-read vs. schema-on-write</strong>, HDFS; identifying/explaining Map vs. Reduce; drawing financial event-study MapReduce diagrams; HiveQL DDL/DML &amp; Python cursor queries.</td>
+        </tr>
+        <tr>
+          <td><strong>Lesson 0004</strong><br>C++ STL Direct Indexing &amp; Multithreaded MapReduce</td>
+          <td>Part 4 (C++ threads), Part 3 (OOP/STL), HW3, HW4, Sample Final Q7 &amp; Q9</td>
+          <td>Handwriting <em>O</em>(1) direct-indexing frequency functions with <code>std::map</code> iterators; completing <code>WordCounter::Map()</code> &amp; <code>Reduce()</code> with <code>std::thread</code>, functors (<code>operator()</code>), spin-waits, and thread-local maps vs. mutexes.</td>
+        </tr>
+        <tr>
+          <td><strong>Lesson 0005</strong><br>Python Internals, DB-API Bug Hunting, Stacks/Queues &amp; Pandas</td>
+          <td>Part 6 (Slides 1–68), Quiz 2 (Fall 2025 &amp; Fall 2026), HW5, Sample Final Q10</td>
+          <td>T/F on Python internals (<strong>why a <code>dict</code> is a hash table, NOT a list of tuples</strong>, mutability); Q10-style Python <code>sqlite3</code> bug-hunting without false positives; <code>Stack</code>/<code>Queue</code> trend &amp; moving-average algorithms; <code>pandas</code>/<code>yfinance</code>/<code>INSERT OR IGNORE</code>.</td>
+        </tr>
+        <tr>
+          <td><strong>Lesson 0006</strong><br>DuckDB OLAP &amp; Multi-Agent Equity Research + Full Mock Final</td>
+          <td>Part 7 (Slides 1–81) + Interleaved Cumulative 40-T/F &amp; Written Exam Simulation</td>
+          <td>T/F &amp; short answers on DuckDB (in-process columnar OLAP, vectorized execution, autocommit vs. SQLite) &amp; LangGraph Multi-Agent workflows (state reducers, point-in-time filing cutoffs, risk judge); full closed-book dress rehearsal.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>2. Official FRE 7831 Glossary (Adhered to Across All Lessons)</h2>
+    <p>On True/False and short-answer questions, the professor tests exact distinctions between neighboring terms. Memorize these crisp boundaries:</p>
+
+    <div class="ref-grid">
+      <div class="ref-card">
+        <h3>Capital Markets Data Classes (Part 1)</h3>
+        <p><strong>Data Classes (Domains):</strong> Logical categories of attributes sharing common business relevance. There are exactly <strong>three fundamental data classes</strong>: <em>Reference data</em>, <em>Business data</em>, and <em>Static data</em>.</p>
+        <p><strong>Reference Data:</strong> Information uniquely identifying and providing basic descriptions of <strong>corporate organizations (issuers)</strong>, the <strong>securities (instruments)</strong> they issue, and the <strong>markets</strong> where they are quoted/traded. Subclasses: <em>Primary identifiers ("backbone")</em> and <em>Data source identifiers</em>.</p>
+        <p><strong>Business Data:</strong> Broadest class with the largest number of logical attributes. Divided into <em>Global business data</em> (security descriptive, trading, ratings, issuer &amp; corporate, relations &amp; constituents) and <em>Asset-specific business data</em> (corporate actions, terms &amp; conditions, payment, collective investments, clearing, tax).</p>
+        <p><strong>Static Data ("Domain Tables" / "Lookup Data" / "List of Values"):</strong> Cross-references compact numeric or coded feed values (e.g., ISO currency codes, ISO country codes, MIC exchange codes) to human-readable definitions. Subclasses: <em>Global static data</em> and <em>Data type-specific static data</em>.</p>
+      </div>
+
+      <div class="ref-card">
+        <h3>Identifiers &amp; Quotes (Part 1)</h3>
+        <p><strong>CUSIP vs. CUSIP6:</strong> A 9-character North American <em>instrument</em> identifier managed by S&amp;P for the ABA (e.g., <code>38259P508</code> for GOOGL vs. <code>38259P706</code> for GOOG). Its <strong>first 6 characters (CUSIP6)</strong> identify the <em>issuer</em>.</p>
+        <p><strong>ISIN / SEDOL / QUICK / RIC / MIC / DUNS:</strong> <em>ISIN</em> = International instrument code; <em>SEDOL</em> = London Stock Exchange market code; <em>QUICK</em> = Japan market code; <em>RIC</em> = Reuters Instrument Code; <em>MIC</em> = Market Identification Code (ISO exchange code in global static data); <em>DUNS</em> = Dun &amp; Bradstreet global corporate <em>issuer</em> identifier.</p>
+        <p><strong>Sponsored ADR:</strong> Company chooses to list its shares in the US as an American Depositary Receipt; carries <strong>equivalent shareholder rights</strong> to the home-country shares, differing only in trading <strong>currency</strong>.</p>
+        <p><strong>Nominal Quote (Subject Quote):</strong> A <strong>non-binding</strong> indicative price given by a market maker to estimate the value of a proposed trade.</p>
+      </div>
+
+      <div class="ref-card">
+        <h3>JSON, HTTP &amp; C++ ETL (Parts 1 &amp; 3)</h3>
+        <p><strong>JSON Object vs. Array:</strong> Object <code>{ }</code> is an <strong>unordered</strong> set of <code>"name": value</code> pairs; Array <code>[ ]</code> is an <strong>ordered</strong> collection of values.</p>
+        <p><strong>JSON Numbers:</strong> Decimal integer, real, or scientific notation only — <strong>no octal, no hex, and no <code>NaN</code> or <code>Infinity</code></strong> (use lowercase <code>null</code> instead). Strings and keys require <strong>double quotes</strong>.</p>
+        <p><strong>libcurl <code>WriteCallback</code>:</strong> Registered via <code>CURLOPT_WRITEFUNCTION</code> with buffer pointer passed via <code>CURLOPT_WRITEDATA</code>; must append <code>size * nmemb</code> bytes and <strong>return <code>size * nmemb</code></strong> (returning anything else signals a write error to libcurl).</p>
+      </div>
+
+      <div class="ref-card">
+        <h3>RDBMS, Big Data, Python &amp; DuckDB Preview (Parts 2–7)</h3>
+        <p><strong>Schema-on-Write vs. Schema-on-Read:</strong> Traditional RDBMS (SQLite) enforces <strong>schema-on-write</strong> (data validated before loading). Big Data / Hadoop / HDFS uses <strong>schema-on-read</strong> (raw data stored as-is; structure applied at query time, e.g., by Hive/MapReduce).</p>
+        <p><strong>Map vs. Reduce:</strong> <em>Map</em> splits/processes input chunks in parallel to emit intermediate <code>(key, value)</code> pairs; <em>Shuffle</em> groups values by key; <em>Reduce</em> aggregates grouped values per key into final output.</p>
+        <p><strong>Python <code>dict</code>:</strong> Implemented internally as a <strong>hash table</strong> (<em>O</em>(1) average key lookup requiring hashable/immutable keys) — <strong>NOT</strong> a list of tuples (even though <code>dict.items()</code> views key-value pairs as tuples).</p>
+        <p><strong>SQLite vs. DuckDB:</strong> Both run <strong>in-process</strong> (serverless), but SQLite is <strong>row-oriented OLTP</strong> while DuckDB is <strong>columnar, vectorized OLAP</strong> built for fast analytical aggregations over tables/CSV/Parquet.</p>
+      </div>
+    </div>
+  </section>
+</body>
+</html>

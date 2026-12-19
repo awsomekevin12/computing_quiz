@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lecture 2 Drill: Relational Databases &amp; SQLite3 — FRE 7831</title>
+  <link rel="stylesheet" href="../assets/tufte-course.css">
+</head>
+<body>
+  <nav class="course-nav">
+    <span class="brand">FRE 7831 Final Exam Drills</span>
+    <div class="nav-links">
+      <a href="0001-market-data-json-hw1.html">Part 1</a>
+      <a href="0002-relational-db-sqlite-drill.html"><strong>Part 2 Drill</strong></a>
+      <a href="../All%20lectures/Part%202-Relational%20Database%20&amp;%20Sqlite3%20(2).pdf">Part 2 Slides (PDF)</a>
+    </div>
+  </nav>
+
+  <header>
+    <p class="subtitle" style="margin-bottom:0.2rem;">Part 2 Active Recall Drill — No Summary, Pure Exam Practice</p>
+    <h1 style="margin-top:0;">Relational Databases, SQL &amp; SQLite3</h1>
+    <p style="color:var(--ink-muted);font-family:var(--font-sans);font-size:0.88rem;margin-top:0.35rem;">
+      Grounded strictly in <strong>Part 2 Slides (1–42)</strong> and <strong>HW2</strong>. Do it closed-book, then hit <em>Drill Missed</em> on the T/F gauntlet until you score 16/16.
+    </p>
+  </header>
+
+  <main>
+    <!-- ========================================================= -->
+    <!-- SECTION 1: 16 TRUE / FALSE TRAPS                          -->
+    <!-- ========================================================= -->
+    <section id="tf-section">
+      <h2>1. True / False Trap Gauntlet (16 Questions)</h2>
+      <p style="font-family:var(--font-sans);font-size:0.86rem;color:var(--ink-muted);">
+        Watch for half-true statements and exact inversions—if <em>any</em> clause is false, the whole statement is <strong>False</strong>.
+      </p>
+
+      <div class="widget-box" data-tf-gauntlet data-title="Lecture 2 True / False Gauntlet">
+        <div class="tf-item" data-answer="false"
+             data-explain="Exact inversion: a relation is an UNORDERED set of ORDERED tuples. The sequence of columns CANNOT be changed, while the order of rows is NOT important."
+             data-cite="Part 2, Slides 6 &amp; 8">
+          <div class="tf-statement">In the relational model, a relation is an ordered set of unordered tuples, meaning row order matters while the sequence of columns can be freely changed.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 5 explicitly states that JSON is a metadata format used to define data objects, and lists SELECT, INSERT, UPDATE, and DELETE as DML (Data Manipulation Language) statements."
+             data-cite="Part 2, Slide 5">
+          <div class="tf-statement">JSON is a metadata format used to define data objects, and <code>SELECT</code>, <code>INSERT</code>, <code>UPDATE</code>, and <code>DELETE</code> are all DML statements.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="A foreign key is the primary key in the OTHER (parent) table, so it need NOT be unique in this table (e.g., many students share Department ID = 'FRE')."
+             data-cite="Part 2, Slide 14">
+          <div class="tf-statement">Because a foreign key references a primary key in another table, its values must also be unique within the table that holds the foreign key.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Converting an E-R diagram into tables requires one table per entity plus one associative/junction table per M:M relationship (e.g., EMPLOYEE_PROJECT or Enrollment)."
+             data-cite="Part 2, Slides 18–19">
+          <div class="tf-statement">When converting an E-R diagram into relational tables, you create one table per entity plus one additional table for each Many-to-Many (M:M) relationship.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Two traps: SQLite is NOT a client–server engine (it is embedded as a C library into the end program), and it uses DYNAMIC typing for column values, not strict static typing."
+             data-cite="Part 2, Slides 29 &amp; 32">
+          <div class="tf-statement">SQLite is a lightweight client–server DBMS that enforces strict static typing on column values.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Both are listed directly under SQLite's Unique Features: a query can reference multiple database files, and backup/transmission is just copying the single database file."
+             data-cite="Part 2, Slide 32">
+          <div class="tf-statement">In SQLite, a single query can reference multiple database files, and backing up a database only requires copying the file.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Half-true trap! The 2TB / file-system size limit is true, but high concurrency is a DISADVANTAGE because SQLite places reader/writer locks on the ENTIRE file, not row-level locks."
+             data-cite="Part 2, Slide 33">
+          <div class="tf-statement">SQLite handles high concurrency well using row-level locking, though its database file size cannot exceed the file system limit or 2TB.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 4 lists 'provide non-procedural query language' and 'perform automatic query optimization' as DBMS functions; Slide 25 states 'Each SELECT contains a single WHERE'."
+             data-cite="Part 2, Slides 4 &amp; 25">
+          <div class="tf-statement">A DBMS provides a non-procedural query language and automatic query optimization, and each SQL <code>SELECT</code> statement contains a single <code>WHERE</code> clause.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="CREATE, DROP, ALTER, and RENAME are DDL (structure). DELETE is DML (manipulating rows inside a table)."
+             data-cite="Part 2, Slide 5">
+          <div class="tf-statement"><code>CREATE</code>, <code>DROP</code>, <code>ALTER</code>, and <code>DELETE</code> are all examples of DDL (Data Definition Language) statements.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="According to the ANSI/SPARC DBMS Report, a DBMS is a multi-layered system: External Level (individual user views) → Conceptual Level → Internal Level → Storage Level (physical database)."
+             data-cite="Part 2, Slides 2–3">
+          <div class="tf-statement">According to the ANSI/SPARC DBMS Report, a DBMS is envisioned as a multi-layered system spanning External, Conceptual, Internal, and Storage levels.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="A conceptual schema is an enterprise-wide logical container of objects (tables, views, stored procedures) and CAN be assigned user login permissions so users only access authorized objects."
+             data-cite="Part 2, Slide 3">
+          <div class="tf-statement">A conceptual schema describes the low-level physical storage layout on disk and cannot be used to control user login permissions.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 7 defines: Field = atomic unit (number, string, true/false); Record = collection of related fields (row); Table = collection of related records."
+             data-cite="Part 2, Slide 7">
+          <div class="tf-statement">In structured database terminology, a field is an atomic unit of data (such as a number, string, or true/false), a record is a collection of related fields, and a table is a collection of related records.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="SQLite has NO user accounts to manage and NO access control ('Access control – there isn't any')."
+             data-cite="Part 2, Slides 32–33">
+          <div class="tf-statement">SQLite includes built-in user account management and role-based access control out of the box.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="A compound/composite primary key combines multiple fields to uniquely identify a row—such as (StudentID, CourseID) in Enrollment or (ExecutionID, TraderID) in HW2's Executions."
+             data-cite="Part 2, Slides 14 &amp; 40">
+          <div class="tf-statement">A compound (composite) primary key synthesizes a unique row identifier from a combination of fields, such as <code>(StudentID, CourseID)</code> in an enrollment table.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Inverted! SELECT chooses COLUMNS (based on their label), while WHERE (Restrict) chooses ROWS (based on their contents)."
+             data-cite="Part 2, Slide 25">
+          <div class="tf-statement">In SQL, the <code>SELECT</code> clause chooses which rows to return based on their contents, while the <code>WHERE</code> clause chooses which columns to display based on their labels.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="D. Richard Hipp designed SQLite for software aboard guided missile systems with limited resources, targeting zero database installation or administration."
+             data-cite="Part 2, Slide 30">
+          <div class="tf-statement">SQLite was originally designed by D. Richard Hipp for resource-constrained guided missile systems so programs could run without database installation or administration.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SECTION 2: SHORT-ANSWER RECALL                            -->
+    <!-- ========================================================= -->
+    <section id="short-answer-section">
+      <h2>2. Short-Answer Recall (Closed-Book)</h2>
+      <p style="font-family:var(--font-sans);font-size:0.86rem;color:var(--ink-muted);">
+        Type your answer from memory before revealing—even bullet fragments count if they hit every rubric point.
+      </p>
+
+      <!-- SA 1 -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Short Answer 1 — Goals of Normalization</span>
+          <span class="score-pill">Slide 11</span>
+        </div>
+        <p style="margin:0 0 0.5rem;">List the <strong>4 goals of normalization</strong> (why a normalized relational database beats a flat file).</p>
+        <textarea class="recall-textarea" placeholder="1. ...&#10;2. ...&#10;3. ...&#10;4. ..."></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Solution</button>
+        <div class="solution-reveal">
+          <ul class="rubric-list">
+            <li><strong>1. Save space:</strong> Save each fact only once.</li>
+            <li><strong>2. More rapid updates:</strong> Every fact only needs to be updated once.</li>
+            <li><strong>3. More rapid search:</strong> Finding something once is good enough.</li>
+            <li><strong>4. Avoid inconsistency:</strong> Changing data once changes it everywhere.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- SA 2 -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Short Answer 2 — Resolving a Many-to-Many (M:M) Relationship</span>
+          <span class="score-pill">Slides 14, 18–21</span>
+        </div>
+        <p style="margin:0 0 0.5rem;">In the Registrar database (<code>Student</code> and <code>Course</code>), what type of relationship exists between them, how do you resolve it when building tables, and what is the primary key of the resulting table?</p>
+        <textarea class="recall-textarea" placeholder="Type your 2-3 sentence exam answer..."></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Solution</button>
+        <div class="solution-reveal">
+          <ul class="rubric-list">
+            <li><strong>Relationship type:</strong> Many-to-Many (M:M) — one student can enroll in many courses, and one course has many students.</li>
+            <li><strong>Resolution:</strong> Create an <strong>associative (junction) table</strong> (<code>Enrollment</code>) that breaks the M:M relationship into two 1:M relationships (<code>Student 1→∞ Enrollment ∞←1 Course</code>).</li>
+            <li><strong>Primary key:</strong> A <strong>compound (composite) primary key</strong> made of both foreign keys: <code>(StudentID, CourseID)</code> (plus relationship-specific attributes like <code>Grades</code>).</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- SA 3 -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Short Answer 3 — SQLite Disadvantages</span>
+          <span class="score-pill">Slide 33</span>
+        </div>
+        <p style="margin:0 0 0.5rem;">What are the <strong>3 disadvantages of SQLite</strong> listed in Lecture 2?</p>
+        <textarea class="recall-textarea" placeholder="1. ...&#10;2. ...&#10;3. ..."></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Solution</button>
+        <div class="solution-reveal">
+          <ul class="rubric-list">
+            <li><strong>1. High concurrency:</strong> Reader/writer locks are placed on the <strong>entire file</strong>.</li>
+            <li><strong>2. Dataset size limitation:</strong> Database file cannot exceed the file system limit or <strong>2TB</strong>.</li>
+            <li><strong>3. Access control:</strong> There <strong>isn't any</strong>.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- SA 4 -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Short Answer 4 — DDL vs. DML</span>
+          <span class="score-pill">Slide 5</span>
+        </div>
+        <p style="margin:0 0 0.5rem;">What do <strong>DDL</strong> and <strong>DML</strong> stand for, what is the difference between them, and what are 3–4 SQL commands for each?</p>
+        <textarea class="recall-textarea" placeholder="DDL: ...&#10;DML: ..."></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Solution</button>
+        <div class="solution-reveal">
+          <ul class="rubric-list">
+            <li><strong>DDL (Data Definition Language):</strong> Defines/modifies database schema &amp; table structure — <code>CREATE</code>, <code>DROP</code>, <code>ALTER</code>, <code>RENAME</code>.</li>
+            <li><strong>DML (Data Manipulation Language):</strong> Queries and modifies the data/rows inside tables — <code>SELECT</code>, <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SECTION 3: SQL & C++ CODE WRITING                         -->
+    <!-- ========================================================= -->
+    <section id="code-section">
+      <h2>3. SQL &amp; C++ Code Writing</h2>
+
+      <!-- Code 1 -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Code 1 — Populate PairPrices (INSERT INTO ... SELECT)</span>
+          <span class="score-pill">Slides 27–28</span>
+        </div>
+        <p style="margin:0 0 0.5rem;">Given 4 tables in <code>PairTrading.db</code>:</p>
+        <pre><code>StockPairs(id, symbol1, symbol2, volatility, profit_loss)
+PairOnePrices(symbol, date, open, high, low, close, adjusted_close, volume)
+PairTwoPrices(symbol, date, open, high, low, close, adjusted_close, volume)
+PairPrices(symbol1, symbol2, date, open1, close1, open2, close2, profit_loss)</code></pre>
+        <p style="margin:0 0 0.5rem;">Write <strong>one SQL statement</strong> that inserts all matching rows into <code>PairPrices</code> by joining <code>StockPairs</code>, <code>PairOnePrices</code>, and <code>PairTwoPrices</code> on both symbols and matching date, sets <code>profit_loss</code> to <code>0</code>, and orders by <code>symbol1, symbol2</code>.</p>
+        <textarea class="recall-textarea" style="min-height:150px;" placeholder="INSERT INTO PairPrices&#10;SELECT ..."></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Solution</button>
+        <div class="solution-reveal">
+          <pre><code>INSERT INTO PairPrices
+SELECT StockPairs.symbol1 AS symbol1, StockPairs.symbol2 AS symbol2,
+       PairOnePrices.date AS date,
+       PairOnePrices.open AS open1, PairOnePrices.close AS close1,
+       PairTwoPrices.open AS open2, PairTwoPrices.close AS close2,
+       0 AS profit_loss
+FROM StockPairs, PairOnePrices, PairTwoPrices
+WHERE StockPairs.symbol1 = PairOnePrices.symbol
+  AND StockPairs.symbol2 = PairTwoPrices.symbol
+  AND PairOnePrices.date = PairTwoPrices.date
+ORDER BY symbol1, symbol2;</code></pre>
+          <p style="font-size:0.84rem;margin:0.4rem 0 0;"><strong>Check:</strong> Did you include all 8 columns in the exact order of <code>PairPrices</code>, join all 3 conditions (<code>symbol1</code>, <code>symbol2</code>, and <code>date</code>), pass <code>0 AS profit_loss</code>, and add <code>ORDER BY symbol1, symbol2</code>?</p>
+        </div>
+      </div>
+
+      <!-- Code 2 -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Code 2 — Multi-Table Join, Filter &amp; Sort (Registrar)</span>
+          <span class="score-pill">Slides 20–26</span>
+        </div>
+        <p style="margin:0 0 0.5rem;">Using the normalized Registrar tables:</p>
+        <pre><code>Student(StudentID, LastName, FirstName, DepartmentID, Email)
+Department(DepartmentID, Department)
+Enrollment(StudentID, CourseID, Grades)</code></pre>
+        <p style="margin:0 0 0.5rem;">Write <strong>one SQL statement</strong> returning <code>StudentID</code>, <code>LastName</code>, <code>Department</code>, and <code>Grades</code> for students in department <code>'FRE'</code> who scored at least <code>90</code>, ordered by <code>Grades</code> highest to lowest.</p>
+        <textarea class="recall-textarea" style="min-height:125px;" placeholder="SELECT ..."></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Solution</button>
+        <div class="solution-reveal">
+          <pre><code>SELECT Student.StudentID, Student.LastName, Department.Department, Enrollment.Grades
+FROM Student, Department, Enrollment
+WHERE Student.DepartmentID = Department.DepartmentID
+  AND Student.StudentID = Enrollment.StudentID
+  AND Student.DepartmentID = 'FRE'
+  AND Enrollment.Grades &gt;= 90
+ORDER BY Enrollment.Grades DESC;</code></pre>
+          <p style="font-size:0.84rem;margin:0.4rem 0 0;"><em>(Explicit <code>INNER JOIN ... ON ...</code> is equally valid!)</em> Check that you qualified ambiguous column names (<code>Student.StudentID</code>, <code>Student.DepartmentID</code>) and used <code>DESC</code> for highest-to-lowest.</p>
+        </div>
+      </div>
+
+      <!-- Code 3 -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Code 3 — C++ SQLite Loop with snprintf &amp; ExecuteSQL</span>
+          <span class="score-pill">HW2 / Slide 38</span>
+        </div>
+        <p style="margin:0 0 0.5rem;">Given <code>string sTrades[4][3]</code> where each row is <code>{symbol, date, close}</code> and <code>close</code> may be an empty string <code>""</code>, write a C++ <code>for</code> loop that formats an <code>INSERT INTO DailyTrades(symbol, date, close)</code> statement with <code>snprintf</code> (using <code>0.0</code> if <code>close</code> is empty) and runs <code>ExecuteSQL(db, sql_Insert)</code>.</p>
+        <textarea class="recall-textarea" style="min-height:150px;" placeholder="char sql_Insert[512];&#10;for (int i = 0; i &lt; 4; i++) { ... }"></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Solution</button>
+        <div class="solution-reveal">
+          <pre><code>char sql_Insert[512];
+for (int i = 0; i &lt; 4; i++) {
+    double closePrice = sTrades[i][2].empty() ? 0.0 : stod(sTrades[i][2]);
+    snprintf(sql_Insert, sizeof(sql_Insert),
+        "INSERT INTO DailyTrades(symbol, date, close) "
+        "VALUES(\"%s\", \"%s\", %.2f);",
+        sTrades[i][0].c_str(),
+        sTrades[i][1].c_str(),
+        closePrice);
+    ExecuteSQL(db, sql_Insert);
+}</code></pre>
+          <p style="font-size:0.84rem;margin:0.4rem 0 0;"><strong>Check:</strong> Guarded <code>.empty()</code> before <code>stod()</code>, used <code>.c_str()</code> for <code>%s</code>, closed/reopened quotes across lines, no trailing comma before <code>)</code>.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SECTION 4: BUG HUNTER (FALSE POSITIVES PENALIZED)         -->
+    <!-- ========================================================= -->
+    <section id="bug-hunter-section">
+      <h2>4. Bug Hunter — Spot Only the Real Bugs</h2>
+      <p style="font-family:var(--font-sans);font-size:0.86rem;color:var(--ink-muted);">
+        Modeled on the Final Exam bug-spotting rule: <strong>click only the lines with real SQL/C++ errors</strong>. Flagging valid lines costs <strong>-1</strong>!
+      </p>
+
+      <div class="widget-box" data-bug-hunter>
+        <div class="widget-header">
+          <span class="widget-title">HW2-Style SQLite C++ Snippet (4 Real Bugs)</span>
+          <div style="display:flex;gap:0.5rem;">
+            <button type="button" class="btn btn-primary" data-grade-bugs>Grade My Flags</button>
+            <button type="button" class="btn" data-reset-bugs>Reset</button>
+          </div>
+        </div>
+
+        <div class="bug-code-list">
+          <div class="bug-line" data-bug="false" data-fix="Valid SQLite CREATE TABLE header.">string sql = string("CREATE TABLE IF NOT EXISTS Executions (")</div>
+          <div class="bug-line" data-bug="true" data-fix="Inline PRIMARY KEY conflicts with the composite PRIMARY KEY(ExecutionID, TraderID) on line 6 — SQLite only allows one PRIMARY KEY per table.">    + "ExecutionID TEXT PRIMARY KEY NOT NULL, "</div>
+          <div class="bug-line" data-bug="true" data-fix="Missing comma after NOT NULL before the next column (OrderID).">    + "Status CHAR(1) NOT NULL "</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid column definition with comma.">    + "OrderID TEXT NOT NULL, "</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid column definition with comma.">    + "TraderID TEXT NOT NULL, "</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid composite PRIMARY KEY and FOREIGN KEY syntax once line 2's inline PRIMARY KEY is removed.">    + "PRIMARY KEY(ExecutionID, TraderID), FOREIGN KEY(OrderID) REFERENCES Orders(OrderID));";</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid ExecuteSQL call passing const char*.">ExecuteSQL(db, sql.c_str());</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid loop header and char buffer declaration.">char buf[512]; for (int i = 0; i &lt; 6; i++) {</div>
+          <div class="bug-line" data-bug="true" data-fix="Market orders have empty string &quot;&quot; for Price; calling stod(&quot;&quot;) without checking .empty() throws std::invalid_argument.">    double price = stod(sOrders[i][1]);</div>
+          <div class="bug-line" data-bug="true" data-fix="Passing std::string (sOrders[i][0]) to %s in snprintf is undefined behavior — must call .c_str().">    snprintf(buf, sizeof(buf), "INSERT INTO Orders(OrderID, Price) VALUES(\"%s\", %.2f);", sOrders[i][0], price);</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid ExecuteSQL call with formatted C-string buffer.">    ExecuteSQL(db, buf); }</div>
+        </div>
+
+        <div class="tf-feedback" data-bug-result></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="lesson-footer" style="margin-top:2.5rem;padding-top:1rem;border-top:1px solid var(--border);font-family:var(--font-sans);font-size:0.85rem;color:var(--ink-muted);">
+    Finished this drill? Tell me which T/F traps or SQL prompts tripped you up—or say when you're ready for <strong>Lecture 3 + Quiz 1</strong>.
+  </footer>
+
+  <script src="../assets/exam-widgets.js"></script>
+</body>
+</html>

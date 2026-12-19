@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lesson 4B (Supplemental) &mdash; File I/O From Scratch &amp; Finishing Homework 4 (SPY Intraday VWAP)</title>
+  <link rel="stylesheet" href="../assets/tufte-course.css">
+</head>
+<body>
+  <nav class="course-nav">
+    <span class="brand">NYU FRE 7831 &middot; Lesson 4B Supplemental Workshop</span>
+    <div class="nav-links">
+      <a href="0001-market-data-and-json.html">Part 1</a>
+      <a href="0002-relational-db-sqlite-drill.html">Part 2</a>
+      <a href="0003-lab1-quiz1-drill.html">Part 3</a>
+      <a href="0004-big-data-hadoop-mapreduce.html">Part 4: Big Data &amp; MapReduce</a>
+      <a href="0004b-hw4-file-io-and-mapreduce.html"><strong>Part 4B: File I/O &amp; HW4 Guide</strong></a>
+      <a href="../reference/04-big-data-hadoop-mapreduce.html">Printable Cheat Sheet</a>
+      <a href="../All%20lectures/Part%204-Big%20Data%20and%20Hadoop.pdf">Part 4 Slides (PDF)</a>
+    </div>
+  </nav>
+
+  <header style="margin-bottom: 2.5rem;">
+    <p class="eyebrow">Supplemental Workshop &middot; Bridging Homework 3 &rarr; Homework 4 + C/C++ File Reading From Scratch</p>
+    <h1 style="font-size: 2.4rem;">How to Read Giant Files in C++ and Build Homework 4 Yourself</h1>
+    <p class="subtitle" style="font-size: 1.15rem; max-width: 100ch;">
+      You just finished Homework 3's multithreaded word counter. Now let's lock in the exact mental picture for Homework 4's 27 intraday time slices and 14 trading days, learn from absolute zero how C and C++ read through a 2.96 GB CSV file without running out of RAM, and map out your game plan to finish Homework 4 on your own.
+    </p>
+  </header>
+
+  <main class="lesson-prose">
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 1: UNTANGLING THE 27 TIME SLICES, K TABLES, AND 14 DAYS       -->
+    <!-- ===================================================================== -->
+    <section id="chapter-1">
+      <h2>1. Untangling the Mental Picture: Do We Have 27 Result Tables, or <em>K</em> Tables With 27 Keys Each?</h2>
+
+      <p>
+        Before touching a single line of file-reading code, let's tune up the mental model you just described &mdash; because your intuition is 90% right on the money, and sharpening the remaining 10% will make the entire architecture click into place instantly. You mentioned having <strong>27 result tables</strong>, each covering <strong>days 1 through 14</strong>, sliced by time across the period. Let's look at what those numbers (<strong>27</strong> and <strong>14</strong>) actually represent in the market data and in your C++ memory.
+      </p>
+
+      <p>
+        First, what are we actually computing for the trading desk? In Homework 4 (<span class="citation">Part 4, Slides 33&ndash;41</span>), we are <strong>not</strong> computing stock returns. Instead, we are building an intraday <strong>VWAP (Volume-Weighted Average Price) execution schedule</strong> to buy 50,000 shares of <code>SPY</code> on <strong>Monday, May 21, 2012</strong>. To know how heavily to trade in each 15-minute slice of the New York trading day &mdash; <code>09:30:00</code>, <code>09:45:00</code>, <code>10:00:00</code>, all the way to <code>16:00:00</code> (which adds up to <strong>27 fifteen-minute time intervals</strong>) &mdash; we need two numbers for each of those 27 time slices:
+      </p>
+
+      <p>
+        1. <strong>Historical Average Traded Share Volume (May 1 &ndash; May 20, 2012):</strong> Between calendar dates May 1 and May 20, 2012, markets were closed on weekends, leaving exactly <strong>14 active NYSE trading days</strong> (<code>01-MAY</code>, <code>02-MAY</code>, <code>03-MAY</code>, <code>04-MAY</code>, <code>07-MAY</code>, <code>08-MAY</code>, <code>09-MAY</code>, <code>10-MAY</code>, <code>11-MAY</code>, <code>14-MAY</code>, <code>15-MAY</code>, <code>16-MAY</code>, <code>17-MAY</code>, and <code>18-MAY-2012</code>). For each 15-minute window (say <code>09:30:00</code>&ndash;<code>09:45:00</code>), we sum every share of SPY traded during that window across all 14 days and divide by <code>14</code>.
+      </p>
+
+      <p>
+        2. <strong>Simulated Execution Price on May 21, 2012:</strong> On the 15th trading day (<code>21-MAY-2012</code>), we grab the <strong>price of the very first trade</strong> that occurred inside each of the 27 fifteen-minute intervals (for example, <code>$130.16</code> right after 9:30 AM, <code>$130.48</code> right after 9:45 AM). Notice that dates <em>after</em> May 21 (<code>22-MAY-2012</code> through <code>31-MAY-2012</code>) also sit at the bottom of the 2.96 GB CSV file and must be completely ignored!
+      </p>
+
+      <p>
+        Now here is the crucial MapReduce insight: <strong>how is <code>SPY_May_2012.csv</code> ordered on disk, and how many <code>ResultTables</code> do we create in C++?</strong> On disk, <code>SPY_May_2012.csv</code> is <em>not</em> pre-sorted by time of day &mdash; it is one continuous 2.96 GB chronological tape starting on <code>01-MAY-2012</code> at byte 0 and ending on <code>31-MAY-2012</code> at byte 2,968,127,831. Look at Figure 1 below to see what happens when we slice that tape across <em>K</em> Mapper threads (say, <strong>4 Mapper threads</strong> on your laptop):
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1140 430" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="How K Mapper ResultTables each hold 27 time keys and reduce into 27 time-slice buckets">
+          <defs>
+            <marker id="arr-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#b8b5ac"/>
+            </marker>
+            <marker id="arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#5fb3e4"/>
+            </marker>
+            <marker id="arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#6fcf97"/>
+            </marker>
+          </defs>
+
+          <text x="20" y="28" font-family="Segoe UI, sans-serif" font-size="15.5" font-weight="700" fill="#5fb3e4">Where "K Mapper Tables", "27 Time-Slice Keys", and "14 Trading Days" Actually Live in Homework 4</text>
+
+          <!-- Column 1: 2.96 GB Disk File -->
+          <rect x="20" y="50" width="215" height="335" rx="6" fill="#181a20" stroke="#5fb3e4" stroke-width="1.6"/>
+          <text x="127" y="74" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#5fb3e4">1. Chronological File on Disk</text>
+          <text x="127" y="92" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#a8a59b">SPY_May_2012.csv (2.96 GB)</text>
+
+          <rect x="34" y="108" width="187" height="58" rx="4" fill="#162634" stroke="#4d99c7"/>
+          <text x="127" y="130" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700" fill="#eceae4">Byte Chunk 0 (0% &ndash; 25%)</text>
+          <text x="127" y="149" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#6fcf97">Days 1&ndash;4 (May 1 &ndash; May 7)</text>
+
+          <rect x="34" y="176" width="187" height="58" rx="4" fill="#162634" stroke="#4d99c7"/>
+          <text x="127" y="198" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700" fill="#eceae4">Byte Chunk 1 (25% &ndash; 50%)</text>
+          <text x="127" y="217" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#6fcf97">Days 5&ndash;9 (May 7 &ndash; May 14)</text>
+
+          <rect x="34" y="244" width="187" height="58" rx="4" fill="#2a2214" stroke="#c99f49"/>
+          <text x="127" y="266" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700" fill="#f0c36d">Byte Chunk 2 (50% &ndash; 75%)</text>
+          <text x="127" y="285" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#f0c36d">Days 10&ndash;14 + 21-MAY Price!</text>
+
+          <rect x="34" y="312" width="187" height="58" rx="4" fill="#222630" stroke="#7e8599"/>
+          <text x="127" y="334" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700" fill="#c2bfb5">Byte Chunk 3 (75% &ndash; 100%)</text>
+          <text x="127" y="353" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#a8a59b">21-MAY tail + May 22&ndash;31</text>
+
+          <!-- Column 2: K Private Mapper ResultTables (each has 27 keys!) -->
+          <rect x="275" y="50" width="310" height="335" rx="6" fill="#181a20" stroke="#c99f49" stroke-width="1.6"/>
+          <text x="430" y="74" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#f0c36d">2. K Mapper Tables (1 Map per Thread!)</text>
+          <text x="430" y="92" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#d8d5cc">Each table holds ALL 27 time keys for its chunk's days</text>
+
+          <rect x="292" y="108" width="276" height="58" rx="4" fill="#222630" stroke="#4d99c7"/>
+          <text x="430" y="128" text-anchor="middle" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#5fb3e4">MapResults[0] (27 keys) + Days[0]</text>
+          <text x="430" y="145" text-anchor="middle" font-family="Consolas, monospace" font-size="10" fill="#d8d5cc">"09:30:00" &rarr; {qtySum, 0.0} ... "16:00:00"</text>
+
+          <rect x="292" y="176" width="276" height="58" rx="4" fill="#222630" stroke="#4d99c7"/>
+          <text x="430" y="196" text-anchor="middle" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#5fb3e4">MapResults[1] (27 keys) + Days[1]</text>
+          <text x="430" y="213" text-anchor="middle" font-family="Consolas, monospace" font-size="10" fill="#d8d5cc">"09:30:00" &rarr; {qtySum, 0.0} ... "16:00:00"</text>
+
+          <rect x="292" y="244" width="276" height="58" rx="4" fill="#2a2214" stroke="#c99f49"/>
+          <text x="430" y="264" text-anchor="middle" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#f0c36d">MapResults[2] (27 keys) + Days[2]</text>
+          <text x="430" y="281" text-anchor="middle" font-family="Consolas, monospace" font-size="10" fill="#f0c36d">"09:30:00" &rarr; {qtySum, 130.16} ... "16:00:00"</text>
+
+          <rect x="292" y="312" width="276" height="58" rx="4" fill="#222630" stroke="#7e8599"/>
+          <text x="430" y="332" text-anchor="middle" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#c2bfb5">MapResults[3] (27 keys) + Days[3]</text>
+          <text x="430" y="349" text-anchor="middle" font-family="Consolas, monospace" font-size="10" fill="#a8a59b">"09:30:00" &rarr; {0, 0.0} ... "16:00:00" &rarr; {0, 131.98}</text>
+
+          <line x1="221" y1="137" x2="290" y2="137" stroke="#5fb3e4" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+          <line x1="221" y1="205" x2="290" y2="205" stroke="#5fb3e4" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+          <line x1="221" y1="273" x2="290" y2="273" stroke="#5fb3e4" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+          <line x1="221" y1="341" x2="290" y2="341" stroke="#5fb3e4" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+
+          <!-- Column 3: Shuffling & Reducing by the 27 Time-Slice Keys -->
+          <rect x="645" y="50" width="245" height="335" rx="6" fill="#181a20" stroke="#4fa874" stroke-width="1.6"/>
+          <text x="767" y="74" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#6fcf97">3. Reduce by 27 Time Slices</text>
+          <text x="767" y="92" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#d8d5cc">Union Days[0..3] &rarr; numDays = 14</text>
+
+          <rect x="662" y="112" width="210" height="70" rx="4" fill="#15281e" stroke="#4fa874"/>
+          <text x="767" y="134" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" font-weight="700" fill="#6fcf97">Slice 1: "09:30:00"</text>
+          <text x="767" y="152" text-anchor="middle" font-family="Consolas, monospace" font-size="10" fill="#eceae4">sum(qty across K maps) / 14</text>
+          <text x="767" y="168" text-anchor="middle" font-family="Consolas, monospace" font-size="10" fill="#f0c36d">+ earliest 5/21 price ($130.16)</text>
+
+          <rect x="662" y="202" width="210" height="70" rx="4" fill="#15281e" stroke="#4fa874"/>
+          <text x="767" y="224" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" font-weight="700" fill="#6fcf97">Slices 2..26: "09:45".."15:45"</text>
+          <text x="767" y="242" text-anchor="middle" font-family="Consolas, monospace" font-size="10" fill="#eceae4">sum(qty across K maps) / 14</text>
+          <text x="767" y="258" text-anchor="middle" font-family="Consolas, monospace" font-size="10" fill="#f0c36d">+ earliest 5/21 price</text>
+
+          <rect x="662" y="292" width="210" height="70" rx="4" fill="#15281e" stroke="#4fa874"/>
+          <text x="767" y="314" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" font-weight="700" fill="#6fcf97">Slice 27: "16:00:00"</text>
+          <text x="767" y="332" text-anchor="middle" font-family="Consolas, monospace" font-size="10" fill="#eceae4">sum(qty across K maps) / 14</text>
+          <text x="767" y="348" text-anchor="middle" font-family="Consolas, monospace" font-size="10" fill="#f0c36d">+ earliest 5/21 price ($131.98)</text>
+
+          <!-- Shuffle wires crossing from all 4 Mapper tables into the 27 Slice Reducers -->
+          <line x1="568" y1="135" x2="660" y2="142" stroke="#b8b5ac" stroke-width="1.2" marker-end="url(#arr-muted)"/>
+          <line x1="568" y1="203" x2="660" y2="147" stroke="#b8b5ac" stroke-width="1.2" marker-end="url(#arr-muted)"/>
+          <line x1="568" y1="271" x2="660" y2="152" stroke="#b8b5ac" stroke-width="1.2" marker-end="url(#arr-muted)"/>
+          <line x1="568" y1="142" x2="660" y2="322" stroke="#b8b5ac" stroke-width="1.2" marker-end="url(#arr-muted)"/>
+          <line x1="568" y1="278" x2="660" y2="327" stroke="#b8b5ac" stroke-width="1.2" marker-end="url(#arr-muted)"/>
+          <line x1="568" y1="341" x2="660" y2="332" stroke="#b8b5ac" stroke-width="1.2" marker-end="url(#arr-muted)"/>
+
+          <!-- Column 4: Final 27-Row Master Table -->
+          <rect x="925" y="50" width="195" height="335" rx="6" fill="#181a20" stroke="#8b92a6" stroke-width="1.6"/>
+          <text x="1022" y="74" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#eceae4">4. Master Table</text>
+          <text x="1022" y="92" text-anchor="middle" font-family="Consolas, monospace" font-size="11" fill="#6fcf97">outputs.csv (27 rows)</text>
+
+          <rect x="938" y="112" width="169" height="250" rx="4" fill="#222630" stroke="#6e7588"/>
+          <text x="1022" y="138" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" font-weight="700" fill="#6fcf97">Time,Quantity,Price</text>
+          <text x="1022" y="164" text-anchor="middle" font-family="Consolas, monospace" font-size="10">09:30:00,10696640,130.16</text>
+          <text x="1022" y="186" text-anchor="middle" font-family="Consolas, monospace" font-size="10">09:45:00,8907871,130.48</text>
+          <text x="1022" y="208" text-anchor="middle" font-family="Consolas, monospace" font-size="10">10:00:00,10631856,130.35</text>
+          <text x="1022" y="236" text-anchor="middle" font-family="Consolas, monospace" font-size="10" fill="#a8a59b">... (23 rows) ...</text>
+          <text x="1022" y="266" text-anchor="middle" font-family="Consolas, monospace" font-size="10">15:45:00,13533707,131.83</text>
+          <text x="1022" y="288" text-anchor="middle" font-family="Consolas, monospace" font-size="10">16:00:00,10564643,131.98</text>
+
+          <line x1="872" y1="147" x2="936" y2="164" stroke="#4fa874" stroke-width="1.8" marker-end="url(#arr-green)"/>
+          <line x1="872" y1="237" x2="936" y2="237" stroke="#4fa874" stroke-width="1.8" marker-end="url(#arr-green)"/>
+          <line x1="872" y1="327" x2="936" y2="288" stroke="#4fa874" stroke-width="1.8" marker-end="url(#arr-green)"/>
+
+          <text x="570" y="412" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" fill="#d8d5cc">Aha! Mappers split the file BY BYTE RANGE (a few days per thread), while Reducers group BY THE 27 TIME KEYS across all 14 trading days!</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 1 &mdash; How Homework 3 Evolves Into Homework 4:</strong> Just like HW3 had <code>ResultTables[no_of_threads]</code> (one private dictionary per Mapper thread), HW4 has <strong><em>K</em> private Mapper dictionaries</strong> (<code>MapResults[NUM_THREADS]</code>). Inside <em>each</em> Mapper dictionary live the <strong>27 fifteen-minute time keys</strong> (<code>"09:30:00"</code> &ndash; <code>"16:00:00"</code>). Then the Reduce stage combines matching time keys across all <em>K</em> Mapper dictionaries to produce the 27-row average across the 14 trading days!
+        </div>
+      </figure>
+
+      <p>
+        Look closely at Columns 2 and 3 in Figure 1 &mdash; that explains why the number <strong>27</strong> stuck in your head! During the <strong>Map</strong> stage, you do <em>not</em> have 27 Mapper tables; you have <strong><em>K</em> Mapper tables</strong> (one private <code>std::map</code> per Mapper thread, say <code>NUM_THREADS = 4</code> or <code>8</code>), and each Mapper table contains <strong>27 keys</strong> (<code>"09:30:00"</code> through <code>"16:00:00"</code>) holding partial volume sums for whichever calendar days happened to sit in that thread's byte slice of the file. Then, once all <em>K</em> Mappers finish, the <strong>Reduce</strong> stage groups everything <strong>by the 27 time slices</strong>! Each of the 27 time slices pulls its partial sums from all <em>K</em> Mapper tables, adds them together to get the full 14-day total volume for that 15-minute slice, divides by <code>14</code>, attaches the May 21 execution price, and writes one row of the final 27-row table. (You can even spawn 27 tiny Reducer threads &mdash; one thread per time-slice key, just like the boxes on the right side of <code>HW4_Implementation_Diagram.png</code> &mdash; or merge all 27 keys in a fast loop inside <code>Reduce()</code> just like HW3!)
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 2: HOW TO READ THROUGH A FILE IN C/C++ FROM SCRATCH           -->
+    <!-- ===================================================================== -->
+    <section id="chapter-2">
+      <h2>2. How to Read Through a File in C++ From Absolute Scratch</h2>
+
+      <p>
+        You said, <em>"I don't know how to read through a file."</em> Let's fix that right now so thoroughly that file I/O feels effortless both for Homework 4 and on paper during the final exam.
+      </p>
+
+      <p>
+        Whenever your program opens a file on disk &mdash; even a massive 2.96 GB file like <code>SPY_May_2012.csv</code> &mdash; the operating system does <strong>not</strong> load all 2.96 GB into RAM. Instead, opening a file simply hands your program a lightweight <strong>bookmark cursor</strong> pointing to <strong>byte 0</strong> (the very first character at the top of the file on your SSD). Every time you ask to read one line, the operating system streams characters from the bookmark up to the next newline character <code>'\n'</code> into a tiny temporary variable in RAM, and slides your bookmark forward to the start of the next line. When your loop moves on to the next iteration, the old line is overwritten in RAM! That is why a C++ program can scan a 50-gigabyte file while using less than 1 megabyte of memory.
+      </p>
+
+      <p>
+        In your <code>hw04</code> folder right now, you have two starting files: your clean C++ <code>MapReduce.cpp</code> from Homework 3, and the professor's single-threaded C-style helper <code>HW4_NonMapReduceVersion.cpp</code>. Because you will see <em>both</em> styles in FRE 7831, let's demystify how each one reads one line of <code>SPY_May_2012.csv</code> and extracts the fields we care about.
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1140 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Anatomy of a raw SPY_May_2012.csv Quote line versus Trade line">
+          <text x="20" y="28" font-family="Segoe UI, sans-serif" font-size="15.5" font-weight="700" fill="#f0c36d">Anatomy of Two Real Lines Inside SPY_May_2012.csv (Quotes vs. Trades)</text>
+
+          <!-- Quote Row (Ignored) -->
+          <rect x="20" y="46" width="1100" height="62" rx="5" fill="#2b1819" stroke="#6e3033" stroke-width="1.5"/>
+          <text x="35" y="68" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700" fill="#ef7d7d">QUOTE LINE (~95% of the file &mdash; SKIP IMMEDIATELY! Notice Price &amp; Volume are completely empty between commas):</text>
+          <text x="35" y="93" font-family="Consolas, monospace" font-size="12.5" fill="#d8d5cc">SPY,01-MAY-2012,13:29:53.631,-4,<tspan fill="#ef7d7d" font-weight="700">Quote</tspan>,<tspan fill="#ef7d7d">,,,</tspan>139.83,30,139.87,10,R [PRC_QL3];R [PRC_QL_CD]\n</text>
+
+          <!-- Trade Row (Parsed) -->
+          <rect x="20" y="124" width="1100" height="156" rx="6" fill="#181a20" stroke="#4fa874" stroke-width="1.6"/>
+          <text x="35" y="148" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#6fcf97">TRADE LINE (Keep! Every comma separates one column index 0 .. 6):</text>
+
+          <!-- Column Boxes -->
+          <rect x="35" y="164" width="80" height="62" rx="4" fill="#222630" stroke="#6e7588"/>
+          <text x="75" y="183" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#a8a59b">Col 0: #RIC</text>
+          <text x="75" y="208" text-anchor="middle" font-family="Consolas, monospace" font-size="13" font-weight="700" fill="#eceae4">SPY</text>
+
+          <rect x="125" y="164" width="150" height="62" rx="4" fill="#162634" stroke="#5fb3e4"/>
+          <text x="200" y="183" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#5fb3e4">Col 1: Date[G]</text>
+          <text x="200" y="208" text-anchor="middle" font-family="Consolas, monospace" font-size="13" font-weight="700" fill="#5fb3e4">01-MAY-2012</text>
+
+          <rect x="285" y="164" width="165" height="62" rx="4" fill="#162634" stroke="#5fb3e4"/>
+          <text x="367" y="183" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#5fb3e4">Col 2: Time[G] (GMT!)</text>
+          <text x="367" y="208" text-anchor="middle" font-family="Consolas, monospace" font-size="13" font-weight="700" fill="#5fb3e4">13:30:03<tspan fill="#75726a">.707</tspan></text>
+
+          <rect x="460" y="164" width="95" height="62" rx="4" fill="#222630" stroke="#6e7588"/>
+          <text x="507" y="183" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#a8a59b">Col 3: Offset</text>
+          <text x="507" y="208" text-anchor="middle" font-family="Consolas, monospace" font-size="13" fill="#c2bfb5">-4</text>
+
+          <rect x="565" y="164" width="110" height="62" rx="4" fill="#15281e" stroke="#4fa874"/>
+          <text x="620" y="183" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#6fcf97">Col 4: Type</text>
+          <text x="620" y="208" text-anchor="middle" font-family="Consolas, monospace" font-size="13" font-weight="700" fill="#6fcf97">Trade</text>
+
+          <rect x="685" y="164" width="120" height="62" rx="4" fill="#2a2214" stroke="#c99f49"/>
+          <text x="745" y="183" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#f0c36d">Col 5: Price</text>
+          <text x="745" y="208" text-anchor="middle" font-family="Consolas, monospace" font-size="13" font-weight="700" fill="#f0c36d">139.87</text>
+
+          <rect x="815" y="164" width="120" height="62" rx="4" fill="#2a2214" stroke="#c99f49"/>
+          <text x="875" y="183" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#f0c36d">Col 6: Volume</text>
+          <text x="875" y="208" text-anchor="middle" font-family="Consolas, monospace" font-size="13" font-weight="700" fill="#f0c36d">500</text>
+
+          <rect x="945" y="164" width="160" height="62" rx="4" fill="#222630" stroke="#6e7588"/>
+          <text x="1025" y="183" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#a8a59b">Cols 7..12 (Ignore)</text>
+          <text x="1025" y="208" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" fill="#75726a">,,,,,,T [GV4...]</text>
+
+          <text x="35" y="256" font-family="Segoe UI, sans-serif" font-size="12" fill="#d8d5cc">Notice: Chopping <tspan font-family="Consolas, monospace" fill="#5fb3e4">13:30:03.707</tspan> at the dot <tspan font-family="Consolas, monospace">'.'</tspan> gives GMT <tspan font-family="Consolas, monospace" fill="#5fb3e4">"13:30:03"</tspan>, which falls in GMT <tspan font-family="Consolas, monospace">[13:30:00, 13:45:00)</tspan> &rarr; NYC key <tspan font-family="Consolas, monospace" fill="#6fcf97" font-weight="700">"09:30:00"</tspan>!</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 2 &mdash; Every Field You Need Lives in Columns 1, 2, 4, 5, and 6:</strong> Roughly 95% of the 25 million rows in <code>SPY_May_2012.csv</code> are <code>Quote</code> rows. Checking whether the line even contains <code>"Trade"</code> before splitting columns lets your program skip 95% of the file instantly!
+        </div>
+      </figure>
+
+      <h3>Style A: Clean Modern C++ File Reading (<code>std::ifstream</code> + <code>std::getline</code>)</h3>
+      <p>
+        In Homework 3, you wrote <code>ifstream fin("4727.txt"); while (fin &gt;&gt; word)</code>. Why can't we use <code>fin &gt;&gt; word</code> on a CSV file? Because <code>&gt;&gt;</code> splits only on <em>whitespace</em> (spaces and newlines), whereas a CSV row glues its values together with <em>commas</em> (<code>SPY,01-MAY-2012,13:30:03.707,-4,Trade,139.87,500,...</code>) and even has spaces inside the final column!
+      </p>
+      <p>
+        Instead, standard C++ uses a clean two-step pattern that works on <em>every</em> CSV file you will ever meet:
+      </p>
+      <p>
+        <strong>Step 1 (Read one full line up to <code>'\n'</code>):</strong> Call <code>getline(fin, line)</code> inside a <code>while</code> loop. Each trip through <code>while (getline(fin, line))</code> grabs one entire row (up to the end-of-line <code>'\n'</code>), stores it in <code>string line</code>, and automatically stops and exits the loop when it hits the end of the file (EOF).
+      </p>
+      <p>
+        <strong>Step 2 (Fast-skip non-Trades, then split the row on commas <code>','</code>):</strong> Before doing any heavy work on <code>line</code>, check <code>if (line.find(",Trade,") == string::npos) continue;</code>. In C++, <code>string::npos</code> means <em>"not found"</em> &mdash; so if <code>",Trade,"</code> isn't in the row, you jump immediately to the next line! Once you know you have a real <code>Trade</code> row, wrap <code>line</code> in a <code>stringstream ss(line)</code> and call <code>getline(ss, col, ',')</code> with a comma delimiter to pop off columns 0 through 6 one by one:
+      </p>
+
+<pre><code>#include &lt;fstream&gt;
+#include &lt;sstream&gt;
+#include &lt;string&gt;
+using namespace std;
+
+ifstream fin("SPY_May_2012.csv");
+if (!fin.is_open()) {
+    cerr &lt;&lt; "Could not open file!" &lt;&lt; endl;
+    return -1;
+}
+
+string line;
+while (getline(fin, line)) {
+    // Fast pre-filter: skip the #RIC header and ~95% Quote lines immediately!
+    if (line.find(",Trade,") == string::npos)
+        continue;
+
+    // Now pop columns 0..6 across commas ','
+    stringstream ss(line);
+    string ric, dateStr, timeStr, offsetStr, typeStr, priceStr, qtyStr;
+    getline(ss, ric, ',');        // Col 0: "SPY"
+    getline(ss, dateStr, ',');    // Col 1: "01-MAY-2012"
+    getline(ss, timeStr, ',');    // Col 2: "13:30:03.707"
+    getline(ss, offsetStr, ',');  // Col 3: "-4"
+    getline(ss, typeStr, ',');    // Col 4: "Trade"
+    getline(ss, priceStr, ',');   // Col 5: "139.87"
+    getline(ss, qtyStr, ',');     // Col 6: "500"
+
+    double price = stod(priceStr);     // string -> double (139.87)
+    long qty = stol(qtyStr);           // string -> long   (500)
+    string gmtSec = timeStr.substr(0, 8); // "13:30:03" (first 8 chars HH:MM:SS)
+    // ... bucket gmtSec and update your map!
+}</code></pre>
+
+      <p>
+        Look how readable those 20 lines are! Every single line speaks plain English: <code>getline(fin, line)</code> reads up to <code>'\n'</code>, <code>getline(ss, col, ',')</code> reads up to <code>','</code>, <code>stod</code> converts text to a <code>double</code>, <code>stol</code> converts text to a <code>long</code>, and <code>timeStr.substr(0, 8)</code> slices the first 8 characters (<code>"HH:MM:SS"</code>) off <code>"13:30:03.707"</code>.
+      </p>
+
+      <h3>Style B: Demystifying the Professor's Helper (<code>HW4_NonMapReduceVersion.cpp</code>)</h3>
+      <p>
+        Now open <code>hw04/HW4_NonMapReduceVersion.cpp</code> and look at <code>iExtractTimeIntervalQtyPrice(...)</code>. At first glance, all those C functions (<code>FILE*</code>, <code>fopen</code>, <code>fgets</code>, <code>strstr</code>, <code>strchr</code>, <code>*p2 = '\0'</code>) look intimidating &mdash; yet it is doing the <strong>exact same thing</strong> as the 20 lines above, just using raw C character arrays so zero heap memory is allocated while scanning 25 million lines! Here is the quick decoder ring so nothing in the helper file feels cryptic:
+      </p>
+      <p>
+        &bull; <code>FILE * f = fopen("SPY_May_2012.csv", "r");</code> is C's version of <code>ifstream fin(...)</code> (<code>"r"</code> means read mode).<br>
+        &bull; <code>while (fgets(buffer, BUF_SIZE, f))</code> is C's version of <code>while (getline(fin, line))</code>: it reads characters up to and including <code>'\n'</code> into a fixed stack array <code>char buffer[2048]</code>.<br>
+        &bull; <code>strstr(buffer, "Trade")</code> is C's version of <code>line.find("Trade")</code>: it returns <code>NULL</code> if <code>"Trade"</code> is not in the line.<br>
+        &bull; <code>p2 = strchr(p1, ','); *p2 = '\0';</code> finds the next comma after pointer <code>p1</code> and overwrites that comma in-place with the C string terminator <code>'\0'</code>, isolating the column text between <code>p1</code> and <code>p2</code> so <code>atof(p1)</code> (ASCII-to-float) and <code>atoi(p1)</code> (ASCII-to-int) can parse <code>price</code> and <code>qty</code> at blistering speed! And look at <code>sTimePoints[]</code> + <code>sConvertToKey(time)</code> at the bottom of the helper file: the professor already built a 28-entry lookup table pairing every NYC key (<code>"09:30:00"</code> .. <code>"16:00:00"</code>) with its GMT timestamp (<code>"13:30:00"</code> .. <code>"20:15:00"</code>)!
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 3: PARALLEL BYTE-CHUNK SPLITTING & NEWLINE SNAPPING           -->
+    <!-- ===================================================================== -->
+    <section id="chapter-3">
+      <h2>3. How Multiple Threads Split One 2.96 GB File Without Cutting Any Line in Half</h2>
+
+      <p>
+        Now here comes the million-dollar engineering question of Homework 4. Suppose you want <code>NUM_THREADS = 4</code> Mapper threads to scan <code>SPY_May_2012.csv</code> simultaneously (cutting runtime by nearly 4&times;). How do four threads divide up one CSV file on disk?
+      </p>
+
+      <p>
+        First, <strong>Rule #1 of Multithreaded File I/O: Never share one single <code>FILE*</code> or <code>ifstream</code> variable across multiple threads!</strong> Remember our bookmark metaphor? One <code>FILE*</code> or <code>ifstream</code> object owns <em>one single bookmark cursor</em>. If Thread 0 and Thread 1 share the same <code>FILE*</code>, Thread 0 will slide the bookmark while Thread 1 is mid-line, scrambling every string into garbage. Instead, <strong>each Mapper thread opens its own independent <code>fopen(...)</code> or <code>ifstream(...)</code></strong> inside the thread function, so every thread controls its own private bookmark cursor on the same read-only file!
+      </p>
+
+      <p>
+        Second, how do we know the total byte size of <code>SPY_May_2012.csv</code> before launching our threads so we can divide it by <code>NUM_THREADS</code>? Both C and C++ let you jump a bookmark straight to the very end of the file and ask <em>"what byte number am I standing on?"</em> in a single microsecond:
+      </p>
+
+<pre><code>// C-style (using FILE* in binary/raw byte mode):
+FILE * inputFile = fopen(FILE_NAME.c_str(), "rb");
+_fseeki64(inputFile, 0, SEEK_END);          // (on Linux/Mac: fseeko or fseek on 64-bit)
+long long fileSize = _ftelli64(inputFile);  // returns 2,968,127,831 bytes!
+fclose(inputFile);
+
+// Or portable C++ style (works identically on 64-bit Windows, Linux, and macOS!):
+ifstream fin(FILE_NAME, ios::binary | ios::ate); // ios::ate = open "at end"
+long long fileSize = static_cast&lt;long long&gt;(fin.tellg());
+fin.close();</code></pre>
+
+      <div class="callout trap">
+        <div class="callout-title">Critical 2.96 GB Trap &mdash; Why Byte Offsets Must Be <code>long long</code> (Never <code>int</code> — and Watch Windows 32-bit <code>long</code>!)</div>
+        A signed 32-bit integer (<code>int</code>, and even <code>long</code>/<code>ftell</code> on Windows!) maxes out at 2<sup>31</sup> &minus; 1 = 2,147,483,647 bytes (<strong>2.14 GB</strong>). Because <code>SPY_May_2012.csv</code> is <strong>2,968,127,831 bytes (2.96 GB)</strong>, storing <code>fileSize</code> in an <code>int</code> (or calling 32-bit <code>fseek</code>/<code>ftell</code> on Windows MinGW instead of 64-bit <code>std::ifstream::seekg</code>/<code>tellg</code> or <code>_fseeki64</code>/<code>_ftelli64</code>) overflows into a negative number! Always store byte offsets in <strong><code>long long</code></strong> (which holds up to 9 exabytes), and open streams with <code>ios::binary</code> (or <code>"rb"</code>) when counting bytes so Windows <code>\r\n</code> translation never skews <code>tellg()</code>!
+      </div>
+
+      <p>
+        Once you have <code>long long fileSize</code>, dividing the file into <code>NUM_THREADS</code> mathematical byte ranges is easy:
+      </p>
+<pre><code>long long chunk = fileSize / NUM_THREADS;
+// For thread i (0 .. NUM_THREADS - 1):
+long long chunkStart = i * chunk;
+long long chunkEnd   = (i == NUM_THREADS - 1) ? fileSize : (i + 1) * chunk;</code></pre>
+
+      <p>
+        Now stop and visualize what happens at the boundary <code>chunkEnd</code> of Thread 0 (which equals <code>chunkStart</code> of Thread 1). CSV lines have variable lengths (around 90 to 120 bytes each), so byte <code>742,031,957</code> is almost guaranteed to land smack in the middle of a row &mdash; say right between <code>"139."</code> and <code>"87,500..."</code>! If Thread 0 stopped cold at byte <code>742,031,957</code> and Thread 1 started reading at byte <code>742,031,957</code>, both threads would see broken half-lines. Look at Figure 3 to see the two-line <strong>newline-snapping handshake</strong> that makes every boundary 100% seamless:
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1140 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Exact byte-level trace of the start - 1 newline-snapping handshake between Mapper threads">
+          <text x="20" y="28" font-family="Segoe UI, sans-serif" font-size="15.5" font-weight="700" fill="#6fcf97">The Two-Rule Newline Handshake: Zero Cut Lines, Zero Skipped Lines, Zero Double-Counted Lines</text>
+
+          <!-- Byte Tape -->
+          <rect x="20" y="54" width="1100" height="58" rx="5" fill="#181a20" stroke="#6e7588" stroke-width="1.6"/>
+          <text x="36" y="88" font-family="Consolas, monospace" font-size="12.5" fill="#5fb3e4">...SPY,07-MAY-2012,15:10:02,-4,Trade,136.40,200\n</text>
+          <rect x="415" y="58" width="385" height="50" fill="#2a2214" stroke="#c99f49" stroke-dasharray="4,3"/>
+          <text x="424" y="88" font-family="Consolas, monospace" font-size="12.5" fill="#f0c36d">SPY,07-MAY-2012,15:10:04,-4,Trade,136.41,800\n</text>
+          <text x="812" y="88" font-family="Consolas, monospace" font-size="12.5" fill="#6fcf97">SPY,07-MAY-2012,15:10:05,-4,Trade...\n</text>
+
+          <!-- Cut Line -->
+          <line x1="595" y1="42" x2="595" y2="132" stroke="#ef7d7d" stroke-width="2.5" stroke-dasharray="5,3"/>
+          <text x="595" y="148" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700" fill="#ef7d7d">chunkEnd0 = chunkStart1 (lands mid-line!)</text>
+
+          <!-- True Handoff at \n -->
+          <line x1="800" y1="42" x2="800" y2="188" stroke="#6fcf97" stroke-width="2.5"/>
+          <text x="800" y="205" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700" fill="#6fcf97">True Handoff Byte (right after yellow line's '\n')</text>
+
+          <!-- Rule 1 Box (Left Thread) -->
+          <rect x="20" y="226" width="535" height="94" rx="6" fill="#162634" stroke="#4d99c7" stroke-width="1.6"/>
+          <text x="38" y="250" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#5fb3e4">Rule 1 (Thread 0's Stopping Condition):</text>
+          <text x="38" y="271" font-family="Segoe UI, sans-serif" font-size="12" fill="#d8d5cc">Check <tspan font-family="Consolas, monospace" fill="#eceae4">pos &lt; chunkEnd</tspan> BEFORE reading the next line.</text>
+          <text x="38" y="291" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#a8a59b">Yellow started at byte 415 (&lt; 595), so Thread 0 reads ALL of yellow up to byte 800,</text>
+          <text x="38" y="308" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#a8a59b">then sees pos = 800 (&ge; 595) and stops!</text>
+
+          <!-- Rule 2 Box (Right Thread) -->
+          <rect x="575" y="226" width="545" height="94" rx="6" fill="#15281e" stroke="#4fa874" stroke-width="1.6"/>
+          <text x="593" y="250" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#6fcf97">Rule 2 (Thread 1's Starting Snap when chunkStart &gt; 0):</text>
+          <text x="593" y="271" font-family="Segoe UI, sans-serif" font-size="12" fill="#d8d5cc">Seek to <tspan font-family="Consolas, monospace" fill="#eceae4">chunkStart - 1</tspan> and discard ONE line up to <tspan font-family="Consolas, monospace">'\n'</tspan>!</text>
+          <text x="593" y="291" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#a8a59b">Why <tspan font-family="Consolas, monospace">chunkStart - 1</tspan>? Even if chunkStart landed right AFTER a <tspan font-family="Consolas, monospace">'\n'</tspan>, stepping back 1 byte</text>
+          <text x="593" y="308" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#a8a59b">consumes only that <tspan font-family="Consolas, monospace">'\n'</tspan> so Thread 1 starts cleanly on the green line at byte 800!</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 3 &mdash; Why Seeking to <code>chunkStart - 1</code> Is Bulletproof:</strong> Suppose by coincidence <code>chunkStart</code> landed at byte 800 (the very first letter <code>'S'</code> of the green line right after yellow's <code>'\n'</code> at byte 799). Thread 0 stopped at <code>pos = 800</code> (never reading green). If Thread 1 sought to <code>800</code> and threw away a line, green would be lost! Seeking to <code>800 - 1 = 799</code> reads only yellow's trailing <code>'\n'</code> and lands at byte 800 every single time.
+        </div>
+      </figure>
+
+      <p>
+        Look how cleanly that handshake translates into 10 lines of C++ (shown here in modern <code>ifstream</code> &mdash; the exact same logic works with 64-bit <code>_fseeki64</code>/<code>fgets</code> in C):
+      </p>
+
+<pre><code>void processChunk(long long startByte, long long endByte, /* your thread's private map &amp; day-set */) {
+    ifstream fin("SPY_May_2012.csv", ios::binary);
+    string line;
+
+    if (startByte &gt; 0) {
+        fin.seekg(startByte - 1);   // step back 1 byte
+        getline(fin, line);         // discard remainder of previous thread's boundary line up to '\n'
+    }
+
+    // Keep reading lines whose starting byte offset is strictly &lt; endByte:
+    while (fin.tellg() &gt;= 0 &amp;&amp; static_cast&lt;long long&gt;(fin.tellg()) &lt; endByte &amp;&amp; getline(fin, line)) {
+        // Notice: in ios::binary on Windows, line may end with '\r' before '\n'
+        if (!line.empty() &amp;&amp; line.back() == '\r')
+            line.pop_back();
+
+        // Parse Trade row and update ONLY this thread's private map &amp; private date set!
+    }
+}</code></pre>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 4: YOUR 4-MILESTONE GAME PLAN TO SOLVE HOMEWORK 4 YOURSELF    -->
+    <!-- ===================================================================== -->
+    <section id="chapter-4">
+      <h2>4. Your 4-Milestone Game Plan to Finish Homework 4 Yourself (Without Spoilers!)</h2>
+
+      <p>
+        Inside <code>All Homeworks/fre7831-fall2026-fre7831-hw04-awsomekevin12/</code>, everything is now prepped and ready for you: <code>SPY_May_2012.csv</code> is unzipped right next to <code>outputs.txt</code>, <code>HW4_NonMapReduceVersion.cpp</code> has been reverted to the pure single-threaded helper baseline (zero threads, zero MapReduce), and <code>MapReduce.cpp</code> holds your freshly completed Homework 3 code.
+      </p>
+
+      <p>
+        You can build your solution starting from <strong>either</strong> file &mdash; transforming <code>HW4_NonMapReduceVersion.cpp</code> into a multithreaded MapReduce program is usually fastest because the CSV parsing and <code>sTimePoints[]</code> table are already written for you, while building from <code>MapReduce.cpp</code> gives you great practice writing a <code>Mapper</code> / <code>WordCounter</code>-style class with <code>ifstream</code>. Whichever route you choose, Figure 4 shows the exact transformation you are building, followed by three subtle traps to dodge along the way:
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1140 295" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Transforming single-threaded HW4_NonMapReduceVersion into multithreaded MapReduce">
+          <text x="20" y="28" font-family="Segoe UI, sans-serif" font-size="15.5" font-weight="700" fill="#e06c6c">Your Engineering Blueprint: Single-Threaded Helper Baseline &rarr; Lock-Free MapReduce</text>
+
+          <!-- Left Box: Current Helper Baseline -->
+          <rect x="20" y="50" width="510" height="222" rx="6" fill="#181a20" stroke="#6e7588" stroke-width="1.6"/>
+          <text x="275" y="76" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="700" fill="#c2bfb5">Current Helper Baseline (Single Thread)</text>
+          <text x="40" y="106" font-family="Consolas, monospace" font-size="11.5" fill="#d8d5cc">1. Opens ONE FILE* and scans 0 .. 2.96 GB sequentially.</text>
+          <text x="40" y="132" font-family="Consolas, monospace" font-size="11.5" fill="#d8d5cc">2. Writes directly into ONE map TimeIntervalQtyPrice.</text>
+          <text x="40" y="158" font-family="Consolas, monospace" font-size="11.5" fill="#ef7d7d">3. Counts numDays via strcmp(date1, date2) != 0</text>
+          <text x="58" y="177" font-family="Segoe UI, sans-serif" font-size="11" fill="#ef7d7d">(Breaks in parallel if two chunks split the same day!)</text>
+          <text x="40" y="205" font-family="Consolas, monospace" font-size="11.5" fill="#d8d5cc">4. Divides map quantities by numDays (14) in main().</text>
+          <text x="40" y="231" font-family="Consolas, monospace" font-size="11.5" fill="#d8d5cc">5. Writes 27 rows to cout and outputs.csv.</text>
+
+          <line x1="538" y1="161" x2="592" y2="161" stroke="#6fcf97" stroke-width="2.6" marker-end="url(#arr-green)"/>
+
+          <!-- Right Box: Your MapReduce Target -->
+          <rect x="600" y="50" width="520" height="222" rx="6" fill="#15281e" stroke="#4fa874" stroke-width="1.8"/>
+          <text x="860" y="76" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="700" fill="#6fcf97">Your MapReduce Target (K Mappers + 27-Key Reduce)</text>
+          <text x="620" y="106" font-family="Consolas, monospace" font-size="11.5" fill="#eceae4">1. Measure fileSize (long long!) &amp; compute K byte ranges.</text>
+          <text x="620" y="132" font-family="Consolas, monospace" font-size="11.5" fill="#eceae4">2. Spawn K Mappers; each opens its OWN file handle,</text>
+          <text x="638" y="150" font-family="Consolas, monospace" font-size="11" fill="#a8a59b">snaps to newline, fills private MapResults[i] + MapDays[i].</text>
+          <text x="620" y="177" font-family="Consolas, monospace" font-size="11.5" fill="#6fcf97">3. .join() Mappers; union MapDays[0..K-1] into ONE set&lt;string&gt;</text>
+          <text x="638" y="195" font-family="Consolas, monospace" font-size="11" fill="#6fcf97">so shared boundary days deduplicate to numDays = 14!</text>
+          <text x="620" y="222" font-family="Consolas, monospace" font-size="11.5" fill="#eceae4">4. Reduce each of the 27 keys across MapResults[0..K-1]:</text>
+          <text x="638" y="240" font-family="Consolas, monospace" font-size="11" fill="#f0c36d">sum qty / numDays, and keep earliest non-zero 5/21 price!</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 4 &mdash; From Single-Threaded Helper to Lock-Free MapReduce:</strong> Notice how zero mutexes are needed during Mapping (because Mapper <code>i</code> touches only <code>MapResults[i]</code> and <code>MapDays[i]</code>) and zero mutexes are needed even if you parallelize Reducing across 27 Reducer threads (because Reducer <code>r</code> writes only into its own pre-inserted <code>TimeIntervalQtyPrice[key_r]</code> slot!).
+        </div>
+      </figure>
+
+      <h3>Three Subtle Bugs to Watch Out For While You Code</h3>
+
+      <p>
+        <strong>1. Why <code>std::set&lt;string&gt;</code> Beats an Integer <code>numDays</code> Counter in Parallel:</strong> In the single-threaded helper, <code>if (strcmp(date1, date2) != 0) numDays++;</code> works only because one thread sees all of <code>07-MAY-2012</code> together. When you split the file into 4 byte chunks, Chunk 0 might end at 1:15 PM on <code>07-MAY-2012</code> and Chunk 1 might start at 1:15 PM on <code>07-MAY-2012</code>. If you simply added each thread's integer <code>numDays</code> together, <code>07-MAY-2012</code> would be counted twice (giving <code>15</code> or <code>17</code> days instead of <code>14</code>, making every average volume wrong!). Instead, give each Mapper thread its own <code>set&lt;string&gt; MapDays[i]</code> and call <code>MapDays[i].insert(date1)</code> whenever a 5/1&ndash;5/20 trade is processed. Because a C++ <code>std::set</code> automatically ignores duplicates, inserting all <code>MapDays[i]</code> into one master <code>set&lt;string&gt; allDays</code> after <code>.join()</code> gives <code>allDays.size() == 14</code> regardless of whether you use 2, 4, 8, or 26 threads!
+      </p>
+
+      <p>
+        <strong>2. Why Alphabetical Date Comparison (<code>date &lt; "21-MAY-2012"</code>) Works Here &mdash; and How to Pick May 21's First Price:</strong> You might notice the helper checks <code>string(date1).compare("21-MAY-2012") &lt; 0</code>. Normally comparing <code>DD-MMM-YYYY</code> strings alphabetically across different months is dangerous (because <code>"01-JUN" &lt; "21-MAY"</code> alphabetically!), <em>but</em> every single row in <code>SPY_May_2012.csv</code> is in <code>MAY-2012</code>, so the two-digit day prefix <code>"01"</code> through <code>"20"</code> sorts strictly before <code>"21"</code>, and <code>"22"</code> through <code>"31"</code> sorts strictly after <code>"21"</code>! Even better, when you merge May 21's execution prices across <code>MapResults[0 .. NUM_THREADS - 1]</code> in <code>Reduce</code>, loop <code>for (int i = 0; i &lt; NUM_THREADS; i++)</code> in ascending chunk order and keep the <strong>first</strong> non-zero price you encounter for that time key &mdash; because Chunk <code>0, 1, 2, ...</code> are already ordered chronologically from earlier in May to later in May!
+      </p>
+
+      <p>
+        <strong>3. Pre-Insert Keys Before Spawning Parallel Reducer Threads (If You Multithread Reduce):</strong> Remember that inserting a <em>brand-new</em> key into a single shared <code>std::map</code> reorganizes its internal red-black tree pointers, which is <strong>not</strong> thread-safe! If you decide to keep <code>Reduce()</code> as a single-threaded loop (just like HW3), you don't have to worry at all. If you decide to spawn 27 Reducer threads (one per 15-minute key, matching Slide 41), make sure all 27 keys are already pre-inserted into <code>TimeIntervalQtyPrice</code> <em>before</em> spawning the 27 Reducer threads, and pass each Reducer a reference only to its own existing <code>pair&lt;long long, double&gt;&amp;</code> value (while only <em>reading</em> <code>MapResults[i].find(key)</code>, never calling <code>MapResults[i][key]</code> which could insert a missing key!). And use <code>long long</code> (64-bit) for accumulated share quantities so multi-week sums (~190 million shares, or multi-billion on larger datasets) never overflow.
+      </p>
+
+      <p>
+        <strong>How to Check Your Output When It Runs:</strong> Compare your console printout (or <code>outputs.csv</code>) directly against <code>hw04/outputs.txt</code>:
+      </p>
+      <p>
+        &bull; It should print <code>num of days for qty calculation = 14</code>.<br>
+        &bull; Row 1 should be <code>09:30:00</code> &rarr; Quantity <code>10696640</code>, Price <code>130.16</code>.<br>
+        &bull; Row 14 should be <code>12:45:00</code> &rarr; Quantity <code>3392003</code>, Price <code>131.43</code>.<br>
+        &bull; Row 27 should be <code>16:00:00</code> &rarr; Quantity <code>10564643</code>, Price <code>131.98</code>.
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 5: INTERACTIVE FILE I/O & HW4 RETRIEVAL CHECK                 -->
+    <!-- ===================================================================== -->
+    <section id="chapter-5">
+      <h2>5. Quick Retrieval Check Before You Start Coding</h2>
+      <p>
+        Test your grasp of parallel file cursors, newline snapping, and the 27-key MapReduce design with these rapid checks so you don't hit avoidable bugs while coding Homework 4 (or on the closed-book final).
+      </p>
+
+      <div class="widget-box" data-mcq>
+        <div class="widget-header">
+          <span class="widget-title">Concept Check 1 &middot; Multithreaded File Handles</span>
+        </div>
+        <div class="mcq-question">
+          Why must each Mapper thread in Homework 4 open its own <code>ifstream</code> or <code>FILE*</code> handle onto <code>SPY_May_2012.csv</code> instead of sharing one global stream?
+        </div>
+        <div class="mcq-options">
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="Streams do not load the entire 2.96 GB file into RAM; they buffer only a few kilobytes around the current read cursor.">
+            Operating systems forbid opening CSV files larger than two gigabytes in memory.
+          </button>
+          <button type="button" class="mcq-option" data-correct="true"
+                  data-explain="A single FILE* or ifstream maintains one internal byte-offset cursor; concurrent reads/seeks on one handle race and slice lines unpredictably.">
+            Each thread needs an independent file cursor so seeks never scramble reads.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="getline() simply reads bytes from the file buffer into a string; it never deletes data from disk.">
+            Standard input streams automatically delete unread lines whenever another thread calls getline.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="CSV files are plain ASCII/UTF-8 text regardless of how many threads open them.">
+            Text files store timestamps in binary format unless opened once per thread.
+          </button>
+        </div>
+        <div class="tf-feedback"></div>
+      </div>
+
+      <div class="widget-box" data-mcq>
+        <div class="widget-header">
+          <span class="widget-title">Concept Check 2 &middot; Counting the 14 Trading Days Across Chunks</span>
+        </div>
+        <div class="mcq-question">
+          Why does replacing the single-threaded <code>date1 != date2</code> integer day counter with per-thread <code>std::set&lt;string&gt;</code> containers prevent volume-averaging errors in MapReduce?
+        </div>
+        <div class="mcq-options">
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="std::string::compare and strcmp handle uppercase month strings identically across threads.">
+            String comparisons fail whenever two threads read dates formatted with uppercase month names.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="There are no regular-hours equity trades on weekends; the issue happens at byte boundaries inside a weekday.">
+            Weekend dates contain hidden trade rows that increment integer counters inside every mapper.
+          </button>
+          <button type="button" class="mcq-option" data-correct="true"
+                  data-explain="If Chunk 0 ends midday on 07-MAY-2012 and Chunk 1 begins midday on 07-MAY-2012, summing integer counts double-counts that date, whereas unioning sets keeps 14 unique dates.">
+            A trading day split across two byte chunks gets counted twice without sets.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="Local/array variables passed by reference or stored per thread remain intact after thread::join().">
+            Standard integer variables reset back to zero whenever worker threads call join methods.
+          </button>
+        </div>
+        <div class="tf-feedback"></div>
+      </div>
+
+      <div class="widget-box" data-tf-gauntlet data-title="File I/O &amp; Homework 4 MapReduce Gauntlet (10 Questions)">
+        <div class="tf-item" data-answer="false"
+             data-explain="During Mapping, you create K private maps (one per Mapper thread, e.g., MapResults[NUM_THREADS]), and EACH map holds up to 27 fifteen-minute time keys."
+             data-cite="Part 4, Slide 41">
+          <div class="tf-statement">If Homework 4 launches 4 Mapper threads over 4 byte chunks of <code>SPY_May_2012.csv</code>, each Mapper thread must allocate 27 separate <code>std::map</code> objects (108 maps total).</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="while (getline(fin, line)) reuses the single std::string buffer line after line, so peak RAM stays tiny regardless of file size."
+             data-cite="Lesson 4B, Section 2">
+          <div class="tf-statement">Streaming a 2.96 GB CSV file line-by-line with <code>while (getline(fin, line))</code> reuses one <code>std::string</code> buffer rather than loading all 25 million lines into RAM at once.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Signed 32-bit int maxes out at ~2.14 GB (2,147,483,647 bytes), so a 2.96 GB byte size overflows a 32-bit int! Always use 64-bit long long."
+             data-cite="Lesson 4B, Section 3">
+          <div class="tf-statement">A standard signed 32-bit <code>int</code> can safely store the exact byte size of the 2.96 GB <code>SPY_May_2012.csv</code> file without overflowing.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Slide 36 &amp; 39: Timestamps in SPY_May_2012.csv are GMT (offset -4), so 9:30 AM NYC corresponds to 13:30:00 GMT."
+             data-cite="Part 4, Slides 36 &amp; 39">
+          <div class="tf-statement">Because <code>SPY_May_2012.csv</code> records timestamps in Greenwich Mean Time (GMT) with a <code>-4</code> offset for May in New York, the <code>09:30:00</code> NYC market open corresponds to <code>13:30:00</code> in the raw CSV.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Slides 34 &amp; 39 explicitly instruct: 'Use only the traded quantities and their corresponding prices. We will not consider any quote.'"
+             data-cite="Part 4, Slides 34 &amp; 39">
+          <div class="tf-statement">In Homework 4, both <code>Quote</code> rows (Bid Size + Ask Size) and <code>Trade</code> rows are summed together to compute each 15-minute interval's average volume.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Seeking to startByte - 1 and discarding one line up to '\n' ensures that even if startByte landed immediately after a '\n', only that '\n' is consumed and no full line is skipped."
+             data-cite="Lesson 4B, Figure 3">
+          <div class="tf-statement">When a worker thread with <code>startByte &gt; 0</code> seeks to <code>startByte - 1</code> and discards one line via <code>getline</code>/<code>fgets</code>, it aligns cleanly to the start of the first complete line at or after <code>startByte</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="In C++, getline(stringstream, token, ',') splits fields on commas, whereas operator>> splits only on whitespace."
+             data-cite="Lesson 4B, Section 2">
+          <div class="tf-statement">Wrapping a CSV line in <code>std::stringstream ss(line)</code> and calling <code>getline(ss, field, ',')</code> extracts comma-separated fields one at a time, including empty fields like <code>Quote,,,,</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Calling operator[] (MapResults[i][key]) on a missing key INSERTS a zero entry, mutating the std::map tree! Concurrent readers must use .find(key) instead."
+             data-cite="Lesson 4B, Section 4">
+          <div class="tf-statement">If 27 Reducer threads concurrently inspect <code>MapResults[i]</code> without locks, calling <code>MapResults[i][key]</code> is completely read-only and never modifies <code>MapResults[i]</code> when <code>key</code> is absent.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Between May 1 and May 20, 2012, excluding weekends leaves exactly 14 NYSE trading days; May 21 is used solely for first-trade execution prices."
+             data-cite="Part 4, Slides 34&ndash;35, 39&ndash;40">
+          <div class="tf-statement">In <code>SPY_May_2012.csv</code>, there are 14 trading days from May 1 to May 20 used for the average 15-minute quantity calculation, while May 21 provides the first-trade execution price per interval.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Because chunks 0..K-1 cover ascending byte ranges of a chronologically ordered file, an earlier chunk's May 21 trade in bucket B occurred earlier in time than a later chunk's May 21 trade in bucket B."
+             data-cite="Lesson 4B, Section 4">
+          <div class="tf-statement">Because <code>SPY_May_2012.csv</code> is ordered chronologically from top to bottom, scanning <code>MapResults[0]</code> through <code>MapResults[K-1]</code> in order and keeping the first non-zero May 21 price for a bucket preserves the earliest trade of that 15-minute window.</div>
+        </div>
+      </div>
+
+      <!-- Handwritten File-Chunking Recall Prompt -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Handwritten C++ Muscle-Memory Test &middot; Write a Byte-Range CSV Reader Loop</span>
+        </div>
+        <p>
+          Without peeking above, write the ~10 lines of C++ inside a worker function <code>void readSlice(const string&amp; filename, long long startByte, long long endByte)</code> that opens <code>filename</code> with <code>ifstream</code> in binary mode, snaps to the first newline if <code>startByte &gt; 0</code>, and loops with <code>getline</code> over only the lines starting before <code>endByte</code>, skipping any line that doesn't contain <code>",Trade,"</code>:
+        </p>
+        <textarea class="recall-textarea" placeholder="void readSlice(const string& filename, long long startByte, long long endByte) {&#10;    &#10;}"></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Pattern</button>
+        <div class="solution-reveal">
+<pre><code>void readSlice(const string&amp; filename, long long startByte, long long endByte) {
+    ifstream fin(filename, ios::binary);
+    string line;
+
+    if (startByte &gt; 0) {
+        fin.seekg(startByte - 1);
+        getline(fin, line); // discard partial boundary line
+    }
+
+    while (fin.tellg() &gt;= 0 &amp;&amp; static_cast&lt;long long&gt;(fin.tellg()) &lt; endByte &amp;&amp; getline(fin, line)) {
+        if (line.find(",Trade,") == string::npos)
+            continue;
+        // parse columns with stringstream ss(line); getline(ss, col, ',');
+    }
+}</code></pre>
+        </div>
+      </div>
+
+      <!-- Bug Hunter: Parallel File Chunking & MapReduce -->
+      <div class="widget-box" data-bug-hunter>
+        <div class="widget-header">
+          <span class="widget-title">Bug Hunter &middot; Spot the 4 Real Bugs in This Parallel CSV Mapper Setup (False Positives Cost -1!)</span>
+          <div style="display:flex;gap:0.5rem;">
+            <button type="button" class="btn btn-primary" data-grade-bugs>Grade My Circled Lines</button>
+            <button type="button" class="btn" data-reset-bugs>Reset</button>
+          </div>
+        </div>
+        <div class="bug-code-list">
+          <div class="bug-line" data-bug="false" data-fix="Valid binary open positioned at end-of-file (ios::ate) to measure byte length.">ifstream probe("SPY_May_2012.csv", ios::binary | ios::ate);</div>
+          <div class="bug-line" data-bug="true" data-fix="32-bit int overflow! 2.96 GB (2,968,127,831 bytes) exceeds INT_MAX (2.14 GB). Must be long long fileSize!">int fileSize = probe.tellg();</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid close after measuring size.">probe.close();</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid array of 4 separate per-thread maps (no lock needed during Map!).">map&lt;string, pair&lt;long long, double&gt;&gt; MapResults[4];</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid array of 4 separate per-thread date sets.">set&lt;string&gt; MapDays[4];</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid vector to hold worker std::thread objects.">vector&lt;thread&gt; mappers;</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid chunk size calculation (once fileSize is long long).">long long chunk = fileSize / 4;</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid loop over 4 Mapper threads.">for (int i = 0; i &lt; 4; ++i) {</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid chunkStart offset.">    long long s = i * chunk;</div>
+          <div class="bug-line" data-bug="true" data-fix="Remainder bytes dropped! For the last thread (i == 3), endByte must be fileSize, otherwise fileSize % 4 trailing bytes are skipped.">    long long e = (i + 1) * chunk;</div>
+          <div class="bug-line" data-bug="true" data-fix="Data race! Passing MapResults[0] to EVERY thread instead of MapResults[i] makes all 4 threads mutate the same std::map concurrently!">    mappers.emplace_back(runMapper, s, e, ref(MapResults[0]), ref(MapDays[i]));</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid loop closing brace.">}</div>
+          <div class="bug-line" data-bug="true" data-fix="Missing join loop (for (auto&amp; t : mappers) t.join();) BEFORE merging MapDays! Reading MapDays while mappers are still running is a race condition (and unjoined threads call std::terminate).">set&lt;string&gt; allDays;</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid set union loop once mappers have been joined.">for (int i = 0; i &lt; 4; ++i) allDays.insert(MapDays[i].begin(), MapDays[i].end());</div>
+        </div>
+        <div class="solution-reveal" data-bug-result></div>
+      </div>
+    </section>
+
+    <footer class="lesson-footer">
+      <div class="ask-teacher-box">
+        <strong>Primary Reading Recommendation:</strong> <a href="https://en.cppreference.com/w/cpp/io/basic_ifstream" target="_blank" rel="noopener">C++ Standard Library Reference &mdash; <code>std::ifstream</code>, <code>std::getline</code>, <code>seekg</code> &amp; <code>tellg</code></a> alongside <a href="../All%20lectures/Part%204-Big%20Data%20and%20Hadoop.pdf">Lecture Part 4 Slides 33&ndash;41</a>.<br><br>
+        <strong>Ready to Build Homework 4!</strong> Open either <code>hw04/HW4_NonMapReduceVersion.cpp</code> or <code>hw04/MapReduce.cpp</code> and take a crack at implementing your parallel chunk Mappers and 27-key Reduce merge. Whenever you hit a compiler error, a weird output number, or want me to review your finished code without spoiling anything early, paste or tell me in chat &mdash; I'm right here!
+      </div>
+    </footer>
+
+  </main>
+
+  <script src="../assets/exam-widgets.js"></script>
+</body>
+</html>

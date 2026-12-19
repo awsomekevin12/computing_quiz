@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lesson 6B &mdash; Complete Line-by-Line Walkthrough of Quiz 2 (Stack, Queue &amp; Moving-Average Transitions)</title>
+  <link rel="stylesheet" href="../assets/tufte-course.css">
+</head>
+<body>
+  <nav class="course-nav">
+    <span class="brand">NYU FRE 7831 &middot; Lesson 6B (Quiz 2 Complete Code Walkthrough)</span>
+    <div class="nav-links">
+      <a href="0004b-hw4-file-io-and-mapreduce.html">Part 4B</a>
+      <a href="0005-lab2-hive-sql-and-pyodbc.html">Part 5</a>
+      <a href="0006-python-big-o-and-containers.html">6A: Big-O &amp; Containers</a>
+      <a href="0006b-quiz2-stack-and-queue-walkthrough.html"><strong>6B: Quiz 2 Code Walkthrough</strong></a>
+      <a href="0006c-hw5-yfinance-eodhd-and-sqlite-walkthrough.html">6C: HW5 Code Walkthrough</a>
+      <a href="../reference/06-python-big-o-sqlite-pandas.html">Printable Cheat Sheet 06</a>
+    </div>
+  </nav>
+
+  <header style="margin-bottom: 2.5rem;">
+    <p class="eyebrow">Lecture Part 6 (Part B of 3) &middot; Complete Code Walkthrough of <code>fre_stack.py</code>, <code>fre_queue.py</code> &amp; <code>quiz2.py</code></p>
+    <h1 style="font-size: 2.4rem;">Quiz 2 From Top to Bottom: Every Single Line of <code>Stack</code>, <code>Queue</code>, and Your Moving-Average Crossover Script</h1>
+    <p class="subtitle" style="font-size: 1.15rem; max-width: 100ch;">
+      Let's slow down and read every single line of all three files in your Quiz 2 repository (plus the Fall 2025 intraday Quiz 2 variant) in plain, simple English &mdash; including answering the exact question you wrote in your own comment inside <code>quiz2.py</code>: <em>"# state above below or at moving average, what is this ind?"</em>
+    </p>
+  </header>
+
+  <main class="lesson-prose">
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 1: WHAT FINANCIAL INDICATOR IS QUIZ 2 COMPUTING?              -->
+    <!-- ===================================================================== -->
+    <section id="chapter-1">
+      <h2>1. First, the Big Picture: What Financial Indicator Is Quiz 2 Actually Computing?</h2>
+
+      <p>
+        Inside your <code>quiz2.py</code>, right above <code>if close &gt; mean:</code>, you wrote a great comment to yourself:
+      </p>
+
+<pre><code># state above below or at moving average, what is this ind?</code></pre>
+
+      <p>
+        Let's answer that first, because once you see what traders use this for in real life, the entire 83-line script makes instant intuitive sense!
+      </p>
+
+      <p>
+        In quantitative trading, this indicator is called a <strong>3-Day Simple Moving Average (SMA) Crossover</strong> (or <strong>Moving-Average Regime Transition</strong>). Here is the intuition in plain English:
+      </p>
+
+      <p>
+        Every trading day, a stock like Target (<code>TGT</code>) closes at some noisy price. To smooth out daily noise, a trader computes the <strong>average closing price of the most recent 3 trading days</strong> (today, yesterday, and the day before yesterday). Then the trader compares <strong>today's closing price</strong> against that <strong>3-day average</strong>:
+      </p>
+
+      <p>
+        1. If today's close is <strong>higher</strong> than the 3-day average (<code>close &gt; mean</code>), the stock is in an <strong><code>"ABOVE"</code></strong> (short-term bullish) state.<br>
+        2. If today's close is <strong>lower</strong> than the 3-day average (<code>close &lt; mean</code>), the stock is in a <strong><code>"BELOW"</code></strong> (short-term bearish) state.<br>
+        3. If today's close equals the 3-day average (<code>close == mean</code>), the stock is <strong><code>"AT"</code></strong> the average.
+      </p>
+
+      <p>
+        A trader doesn't want an alert every single day the stock stays <code>"ABOVE"</code> five days in a row. The trader only wants an alert on the exact days when the stock <strong>flips (crosses over)</strong> from one state to a <em>different</em> state &mdash; say from <code>"ABOVE"</code> yesterday to <code>"BELOW"</code> today (a downward crossover), or from <code>"BELOW"</code> yesterday to <code>"ABOVE"</code> today (an upward crossover)!
+      </p>
+
+      <p>
+        Now look at why Quiz 2 uses <strong>two</strong> data structures &mdash; a <strong><code>Queue</code></strong> and a <strong><code>Stack</code></strong> &mdash; to build this tool:
+      </p>
+
+      <p>
+        &bull; <strong>Why we use a <code>Queue</code> while walking forward through November:</strong> A 3-day moving average only cares about the <em>most recent 3 days</em>. As Day 4 arrives on the right, Day 1 (from four days ago) is now too old and must drop off the left! A conveyor belt where new items enter on the right and the oldest item drops off the left is a <strong><code>Queue</code> (First-In, First-Out)</strong>.<br>
+        &bull; <strong>Why we use a <code>Stack</code> to print the final report:</strong> Traders reading a dashboard want to see the <strong>most recent crossover at the very top of the report</strong> (December 2 first, working backward to November 5 last). As we find crossovers chronologically from November 5 forward to December 2, we toss each crossover onto a pile. When we finish scanning all days, pulling crossovers off the <em>top</em> of that pile automatically hands us December 2 first and November 5 last! A pile where the last item placed on top is the first item pulled off is a <strong><code>Stack</code> (Last-In, First-Out)</strong>.
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 2: LINE-BY-LINE WALKTHROUGH OF fre_stack.py AND fre_queue.py  -->
+    <!-- ===================================================================== -->
+    <section id="chapter-2">
+      <h2>2. Line-by-Line Through File 1 (<code>fre_stack.py</code>) and File 2 (<code>fre_queue.py</code>)</h2>
+
+      <p>
+        Before opening <code>quiz2.py</code>, let's read every single line of the two helper files in your Quiz 2 folder (<code>fre_stack.py</code> from <span class="citation">Part 6, Slide 29</span>, and <code>fre_queue.py</code>). Neither file is even 16 lines long, yet the final exam loves testing small details inside both of them.
+      </p>
+
+      <h3>File 1: Complete Code of <code>fre_stack.py</code></h3>
+
+<pre><code>class Stack(list):
+    def push(self, item):
+        self.append(item)
+
+    def pop(self):
+        if not self:
+            raise IndexError("pop from empty Stack")
+        # call list.pop() using super()
+        return super().pop()
+
+    def peek(self):
+        return self[-1] if self else None
+
+    def is_empty(self):
+        return len(self) == 0</code></pre>
+
+      <p>
+        Let's unpack every single piece of <code>fre_stack.py</code> in plain English:
+      </p>
+
+      <p>
+        <strong>Line 1 &mdash; <code>class Stack(list):</code></strong><br>
+        Putting <code>(list)</code> in parentheses means <code>Stack</code> <strong>inherits directly from Python's built-in <code>list</code></strong>. That means every <code>Stack</code> object <em>is</em> already a real Python list under the hood! Inside any method of <code>Stack</code>, the variable <code>self</code> is that list &mdash; so <code>len(self)</code> gives how many items are on the stack, <code>self[-1]</code> looks at the last item, and <code>self.append(item)</code> adds to the right end of the list. We don't even need an <code>__init__</code> method because <code>list.__init__</code> already creates an empty list <code>[]</code> for us!
+      </p>
+
+      <p>
+        <strong>Lines 2&ndash;3 &mdash; <code>def push(self, item): self.append(item)</code></strong><br>
+        We treat the <strong>right end</strong> of the list as the <strong>top</strong> of our stack of plates. Why the right end instead of index <code>0</code>? Remember Lesson 6A: appending to the right end of a Python list is <strong>Amortized <em>O</em>(1)</strong> (instant), whereas inserting at index <code>0</code> would force every item in the list to shift right in <em>O</em>(<em>n</em>) time!
+      </p>
+
+      <p>
+        <strong>Lines 5&ndash;9 &mdash; <code>def pop(self):</code> (Pay Extra Attention Here!)</strong><br>
+        First, look at <code>if not self:</code>. In Python, an empty list <code>[]</code> counts as <code>False</code> and a non-empty list counts as <code>True</code>. So <code>if not self:</code> simply means <em>"if this stack is currently empty"</em> (the exact same check as <code>if len(self) == 0:</code>), and raises a descriptive <code>IndexError("pop from empty Stack")</code>.
+      </p>
+
+      <p>
+        Now look at Line 9: <strong><code>return super().pop()</code></strong>. Why did we write <code>super().pop()</code> instead of <code>self.pop()</code>?
+      </p>
+
+      <div class="callout trap">
+        <div class="callout-title">Exam Favourite &mdash; Why <code>self.pop()</code> Inside <code>Stack.pop()</code> Crashes With Infinite Recursion!</div>
+        Look at the name of the method we are currently defining on Line 5: it is named <code>def pop(self):</code>! That means our <code>Stack</code> class has replaced ("overridden") the parent <code>list</code>'s <code>pop</code> method with its own <code>pop</code> method.<br><br>
+        If Line 9 said <code>return self.pop()</code>, Python would ask <em>"what is <code>.pop()</code> on a <code>Stack</code>?"</em> &mdash; and jump right back to Line 5 of <code>Stack.pop()</code>, which would call <code>self.pop()</code> again, looping forever until Python crashes with <code>RecursionError: maximum recursion depth exceeded</code>!<br><br>
+        Writing <strong><code>super().pop()</code></strong> tells Python: <em>"Skip my <code>Stack.pop</code> method and call my parent class <code>list.pop()</code> instead!"</em> And calling <code>list.pop()</code> with no index removes and returns the rightmost item in pure <strong><em>O</em>(1)</strong> time!
+      </div>
+
+      <p>
+        <strong>Lines 11&ndash;15 &mdash; <code>peek(self)</code> and <code>is_empty(self)</code></strong><br>
+        <code>peek</code> lets you glance at the top item on the stack <em>without</em> removing it: if <code>self</code> is non-empty, it returns <code>self[-1]</code> (the rightmost item, in <em>O</em>(1) time); if empty, it safely returns <code>None</code> instead of crashing. And <code>is_empty</code> returns <code>True</code> when <code>len(self) == 0</code> and <code>False</code> otherwise (also <em>O</em>(1)).
+      </p>
+
+      <h3>File 2: Complete Code of <code>fre_queue.py</code></h3>
+
+<pre><code>class Queue(list):
+    def enqueue(self, item):
+        self.append(item)
+
+    def dequeue(self):
+        if self.is_empty():
+            return None
+        return self.pop(0)
+
+    def is_empty(self):
+        return len(self) == 0</code></pre>
+
+      <p>
+        Now compare <code>fre_queue.py</code> against <code>fre_stack.py</code> line by line:
+      </p>
+
+      <p>
+        &bull; <strong><code>enqueue(self, item)</code>:</strong> Just like a coffee-shop line, new people join at the <strong>back (right end)</strong> via <code>self.append(item)</code> in <strong>Amortized <em>O</em>(1)</strong> time.<br>
+        &bull; <strong><code>dequeue(self)</code>:</strong> In a coffee-shop line, the person served next is the person who has been waiting the longest at the <strong>very front (index <code>0</code> on the left)</strong>! So if the queue isn't empty, we call <strong><code>return self.pop(0)</code></strong>.<br>
+        &bull; <strong>Two quick questions you might wonder:</strong> First, why didn't <code>self.pop(0)</code> cause infinite recursion here like it did in <code>Stack</code>? Because in <code>Queue</code>, we named our method <code>dequeue</code> &mdash; we never defined a method named <code>pop</code>! So <code>self.pop(0)</code> automatically finds the parent <code>list.pop(0)</code>. Second, what is the Big-O speed of <code>self.pop(0)</code>? Remember Lesson 6A: removing index <code>0</code> forces every remaining item in the list to shift one seat left, so <code>Queue.dequeue()</code> is <strong><em>O</em>(<em>n</em>)</strong>! (In Quiz 2, our queue never holds more than 4 numbers at a time, so shifting 3 numbers takes nanoseconds.)
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 3: COMPLETE LINE-BY-LINE WALKTHROUGH OF quiz2.py              -->
+    <!-- ===================================================================== -->
+    <section id="chapter-3">
+      <h2>3. Complete Line-by-Line Walkthrough of <code>quiz2.py</code> (Every Single Line Explained)</h2>
+
+      <p>
+        Now let's read your complete <code>quiz2.py</code> in four small, digestible chunks, and trace actual <code>TGT</code> numbers through the loop so there are zero black boxes anywhere.
+      </p>
+
+      <h3>Chunk 1: Imports and Configuration Constants (Lines 1&ndash;12)</h3>
+
+<pre><code>import sqlite3
+from pathlib import Path
+
+from fre_queue import Queue
+from fre_stack import Stack
+
+DB_PATH = Path(__file__).with_name("MarketData.db")
+SYMBOL = "TGT"
+START_DATE = "2026-11-02"
+END_DATE = "2026-12-02"
+WINDOW_SIZE = 3</code></pre>
+
+      <p>
+        Everything here is clean setup, with one super neat Python trick on Line 7 worth knowing cold: <strong><code>Path(__file__).with_name("MarketData.db")</code></strong>.
+      </p>
+      <p>
+        What does that do? In Python, the special variable <code>__file__</code> holds the full file path of <code>quiz2.py</code> itself (for example, <code>.../quiz-02/quiz2.py</code>). Wrapping it in <code>Path(__file__)</code> and calling <code>.with_name("MarketData.db")</code> swaps the filename <code>quiz2.py</code> for <code>MarketData.db</code> in that exact same folder (<code>.../quiz-02/MarketData.db</code>) &mdash; so your script finds <code>MarketData.db</code> reliably no matter which directory you run <code>python quiz2.py</code> from!
+      </p>
+
+      <h3>Chunk 2: Querying SQLite in Chronological Order (Lines 17&ndash;27)</h3>
+
+<pre><code>def main():
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+
+    cursor.execute(
+        "SELECT Date, Close, Volume FROM DailyTrades "
+        "WHERE Symbol = ? AND Date &gt;= ? AND Date &lt;= ? "
+        "ORDER BY Date ASC",
+        (SYMBOL, START_DATE, END_DATE),
+    )
+    rows = cursor.fetchall()</code></pre>
+
+      <p>
+        <em>(Note: In your submitted <code>quiz2.py</code>, you wrote the literal values <code>'TGT'</code>, <code>'2026-11-02'</code>, and <code>'2026-12-02'</code> inside the SQL string, which works identically; above we also show how <code>?</code> placeholders let you plug in the <code>(SYMBOL, START_DATE, END_DATE)</code> variables at the top of the file!)</em>
+      </p>
+
+      <p>
+        Let's verify what each of those four steps gives us:
+      </p>
+      <p>
+        1. <code>conn = sqlite3.connect(DB_PATH)</code> opens the database file on disk, and <code>cursor = conn.cursor()</code> creates a query runner.<br>
+        2. Look at the end of the SQL query: <strong><code>ORDER BY Date ASC</code></strong> (ascending: oldest date <code>2026-11-02</code> first, newest date <code>2026-12-02</code> last). Why works-forward ascending order is <strong>mandatory</strong> here: because <code>MarketData.db</code> stores ISO dates <code>'YYYY-MM-DD'</code>, alphabetical sorting matches calendar order, and you <em>cannot</em> compute a 3-day moving average or know which direction a stock crossed (<code>BELOW &rarr; ABOVE</code> vs. <code>ABOVE &rarr; BELOW</code>) unless time flows forward from past to present!<br>
+        3. <code>rows = cursor.fetchall()</code> pulls all 22 matching trading days into Python as a <strong>list of 3-item tuples</strong>:
+      </p>
+
+<pre><code># What `rows` actually looks like in memory (22 tuples, oldest -> newest):
+[
+    ('2026-11-02', 155.10, 3812000),   # Day 1 (index 0)
+    ('2026-11-03', 158.90, 4021000),   # Day 2 (index 1)
+    ('2026-11-04', 160.52, 3910000),   # Day 3 (index 2) -> 1st full 3-day window!
+    ('2026-11-05', 157.95, 4195000),   # Day 4 (index 3) -> 2nd full window (1st transition!)
+    ...
+    ('2026-12-02', 176.26, 5790400),   # Day 22 (index 21) -> 20th full window (8th transition!)
+]</code></pre>
+
+      <h3>Chunk 3: The Heart of Quiz 2 &mdash; The Sliding-Window <code>Queue</code> &amp; Transition <code>Stack</code> Loop (Lines 30&ndash;62)</h3>
+
+      <p>
+        Here is the core algorithm of <code>quiz2.py</code>. Read it once from top to bottom, and then we will trace Days 1, 2, 3, and 4 through every single line visually!
+      </p>
+
+<pre><code>    win = Queue()               # Holds at most the last 3 closing prices
+    transitions = Stack()       # Stores crossover events so we can pop newest-first later
+    full_win = 0                # Counts how many complete 3-day windows we formed
+    prev_state = None           # Remembers yesterday's state ("ABOVE", "BELOW", or "AT")
+
+    for trade_date, close, volume in rows:
+        # Step A: Push today's close onto the right end of our Queue
+        win.enqueue(close)
+
+        # Step B: If Queue now has 4 prices, kick out the oldest price from the front!
+        if len(win) &gt; WINDOW_SIZE:   # (same as `if len(win) == 4:` when WINDOW_SIZE = 3)
+            win.dequeue()
+
+        # Step C: Only compute the 3-day average once we actually have 3 prices!
+        if len(win) == WINDOW_SIZE:
+            full_win += 1
+            mean = sum(win) / WINDOW_SIZE
+
+            # Step D: Classify today's close relative to today's 3-day moving average
+            if close &gt; mean:
+                state = "ABOVE"
+            elif close &lt; mean:
+                state = "BELOW"
+            else:
+                state = "AT"
+
+            # Step E: Did the state CHANGE compared to the previous trading day?
+            if prev_state is not None and state != prev_state:
+                transitions.push((trade_date, prev_state, state, close, mean, volume))
+
+            # Step F: Today's state becomes "yesterday's state" for the next loop iteration!
+            prev_state = state</code></pre>
+
+      <p>
+        Look at Figure 1 below &mdash; it traces the exact first 4 trading days of <code>TGT</code> through Steps A through F so you can watch <code>win</code>, <code>prev_state</code>, and <code>transitions</code> change right in front of your eyes!
+      </p>
+
+      <figure class="illustration-figure">
+        <svg fill="#eceae4" viewBox="0 0 1140 370" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Day by day trace of Days 1 through 4 in quiz2.py through the Queue and Stack">
+          <text x="20" y="28" font-family="Segoe UI, sans-serif" font-size="15.5" font-weight="700" fill="#5fb3e4">Day-by-Day Trace of Days 1&ndash;4 Inside Your <code>quiz2.py</code> Loop</text>
+
+          <!-- Day 1 -->
+          <rect x="20" y="48" width="262" height="275" rx="6" fill="#181a20" stroke="#6e7588" stroke-width="1.5"/>
+          <text x="151" y="73" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#c2bfb5">Day 1: 2026-11-02 ($155.10)</text>
+          <text x="34" y="100" font-family="Consolas, monospace" font-size="11" fill="#5fb3e4">win.enqueue(155.10)</text>
+          <rect x="34" y="114" width="234" height="34" rx="4" fill="#222630" stroke="#6e7588"/>
+          <text x="151" y="135" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" fill="#eceae4">win = [155.10]  (len = 1)</text>
+          <text x="34" y="174" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#a8a59b">&bull; len(win) &gt; 3? No.</text>
+          <text x="34" y="196" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#a8a59b">&bull; len(win) == 3? No! (Warm-up)</text>
+          <text x="34" y="228" font-family="Consolas, monospace" font-size="10.5" fill="#75726a">full_win   = 0</text>
+          <text x="34" y="246" font-family="Consolas, monospace" font-size="10.5" fill="#75726a">prev_state = None</text>
+          <text x="34" y="264" font-family="Consolas, monospace" font-size="10.5" fill="#75726a">Stack      = []</text>
+
+          <!-- Day 2 -->
+          <rect x="298" y="48" width="262" height="275" rx="6" fill="#181a20" stroke="#6e7588" stroke-width="1.5"/>
+          <text x="429" y="73" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#c2bfb5">Day 2: 2026-11-03 ($158.90)</text>
+          <text x="312" y="100" font-family="Consolas, monospace" font-size="11" fill="#5fb3e4">win.enqueue(158.90)</text>
+          <rect x="312" y="114" width="234" height="34" rx="4" fill="#222630" stroke="#6e7588"/>
+          <text x="429" y="135" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" fill="#eceae4">win = [155.10, 158.90] (len=2)</text>
+          <text x="312" y="174" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#a8a59b">&bull; len(win) &gt; 3? No.</text>
+          <text x="312" y="196" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#a8a59b">&bull; len(win) == 3? No! (Warm-up)</text>
+          <text x="312" y="228" font-family="Consolas, monospace" font-size="10.5" fill="#75726a">full_win   = 0</text>
+          <text x="312" y="246" font-family="Consolas, monospace" font-size="10.5" fill="#75726a">prev_state = None</text>
+          <text x="312" y="264" font-family="Consolas, monospace" font-size="10.5" fill="#75726a">Stack      = []</text>
+
+          <!-- Day 3: First Full Window -->
+          <rect x="576" y="48" width="268" height="275" rx="6" fill="#162634" stroke="#5fb3e4" stroke-width="1.6"/>
+          <text x="710" y="73" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#5fb3e4">Day 3: 2026-11-04 ($158.60)</text>
+          <text x="590" y="100" font-family="Consolas, monospace" font-size="11" fill="#5fb3e4">win.enqueue(158.60)</text>
+          <rect x="590" y="114" width="240" height="34" rx="4" fill="#181a20" stroke="#5fb3e4"/>
+          <text x="710" y="135" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#6fcf97">[155.10, 158.90, 158.60] (len=3!)</text>
+          <text x="590" y="168" font-family="Segoe UI, sans-serif" font-size="11" fill="#eceae4">&bull; 1st Full Window! full_win = 1</text>
+          <text x="590" y="187" font-family="Consolas, monospace" font-size="10.5" fill="#eceae4">&bull; mean = 157.5333 &rarr; state="ABOVE"</text>
+          <text x="590" y="208" font-family="Segoe UI, sans-serif" font-size="11" fill="#f0c36d">&bull; Why NOT pushed to Stack?</text>
+          <text x="590" y="225" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#d8d5cc">  prev_state was None (no prior</text>
+          <text x="590" y="241" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#d8d5cc">  state to cross FROM yet!)</text>
+          <text x="590" y="266" font-family="Consolas, monospace" font-size="10.5" font-weight="700" fill="#6fcf97">prev_state becomes "ABOVE"</text>
+
+          <!-- Day 4: First Dequeue + First Transition! -->
+          <rect x="860" y="48" width="260" height="275" rx="6" fill="#15281e" stroke="#6fcf97" stroke-width="1.8"/>
+          <text x="990" y="73" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#6fcf97">Day 4: 2026-11-05 ($157.95)</text>
+          <text x="874" y="97" font-family="Consolas, monospace" font-size="10.5" fill="#f0c36d">enqueue(157.95) &rarr; len=4</text>
+          <text x="874" y="113" font-family="Consolas, monospace" font-size="10.5" fill="#ef7d7d">dequeue() drops 155.10!</text>
+          <rect x="874" y="122" width="232" height="32" rx="4" fill="#181a20" stroke="#6fcf97"/>
+          <text x="990" y="142" text-anchor="middle" font-family="Consolas, monospace" font-size="10.5" fill="#6fcf97">[158.90, 158.60, 157.95] (len=3)</text>
+          <text x="874" y="174" font-family="Consolas, monospace" font-size="10.5" fill="#eceae4">&bull; full_win = 2; mean = 158.4833</text>
+          <text x="874" y="193" font-family="Consolas, monospace" font-size="10.5" fill="#eceae4">&bull; 157.95 &lt; 158.4833 &rarr; "BELOW"</text>
+          <text x="874" y="214" font-family="Segoe UI, sans-serif" font-size="11" font-weight="700" fill="#6fcf97">&bull; "BELOW" != "ABOVE" &rarr; PUSH!</text>
+          <rect x="874" y="226" width="232" height="44" rx="4" fill="#2a1b1d" stroke="#e06c6c"/>
+          <text x="990" y="245" text-anchor="middle" font-family="Consolas, monospace" font-size="10" fill="#eceae4">Stack.push(('2026-11-05',</text>
+          <text x="990" y="261" text-anchor="middle" font-family="Consolas, monospace" font-size="10" fill="#eceae4">'ABOVE','BELOW',157.95,...))</text>
+          <text x="874" y="292" font-family="Consolas, monospace" font-size="10.5" fill="#6fcf97">prev_state becomes "BELOW"</text>
+
+          <text x="570" y="348" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#d8d5cc">Look why 22 rows produce 20 full windows: Days 1 &amp; 2 are warm-up days (22 &minus; 3 + 1 = 20 full windows)!</text>
+        </svg>
+        <div class="illustration-caption">
+          <strong>Figure 1 &mdash; Tracing Days 1&ndash;4 Makes Every Line in <code>quiz2.py</code> Self-Explanatory:</strong> Notice why <code>if prev_state is not None and state != prev_state:</code> needs <em>both</em> halves of that condition: on Day 3 (the very first full window), <code>prev_state</code> is still <code>None</code>, so Day 3 simply establishes our starting baseline (<code>"ABOVE"</code>). Then on Day 4 (<code>2026-11-05</code>), <code>TGT</code> drops to <code>157.95</code> against a 3-day average of <code>158.4833</code> (<code>"BELOW"</code>), triggering your very first recorded transition!
+        </div>
+      </figure>
+
+      <h3>Chunk 4: Popping the <code>Stack</code> to Print Newest-First (Lines 64&ndash;83)</h3>
+
+<pre><code>    transition_count = len(transitions)
+
+    print("Kevin Zhang, TGT | From 11-02-2026 to 12-02-2026 ")
+    print("Date        From     To     Close    Mean      Volume")
+
+    while not transitions.is_empty():
+        trade_date, from_state, to_state, close, mean, volume = transitions.pop()
+        print(
+            f"{trade_date}  {from_state}  {to_state}   {close}   {mean:.4f}    {int(volume)}"
+        )
+
+    print(
+        f"Rows: {len(rows)} | Full windows: {full_win} | Transitions: {transition_count}"
+    )</code></pre>
+
+      <p>
+        Look at three small, smart details in Chunk 4 that you want to remember when writing code by hand on the final exam:
+      </p>
+
+      <p>
+        <strong>1. Why Line 64 saves <code>transition_count = len(transitions)</code> <em>before</em> the <code>while</code> loop:</strong> Each call to <code>transitions.pop()</code> <em>removes</em> the top tuple from the stack. By the time the <code>while not transitions.is_empty():</code> loop finishes, <code>len(transitions)</code> is <code>0</code>! Saving <code>len(transitions)</code> beforehand (<code>8</code>) guarantees the summary line at the bottom prints <code>Transitions: 8</code> instead of <code>Transitions: 0</code>!
+      </p>
+
+      <p>
+        <strong>2. Tuple Unpacking on Line 71:</strong> Earlier, we pushed a 6-item tuple <code>(trade_date, prev_state, state, close, mean, volume)</code> onto the stack. When <code>transitions.pop()</code> hands that 6-item tuple back, writing <code>trade_date, from_state, to_state, close, mean, volume = transitions.pop()</code> unpacks all 6 slots into named variables in one clean line! Notice that the last crossover pushed during the loop (<code>2026-12-02</code>) sits on top of the stack, so it pops out <strong>first</strong>, while the earliest crossover (<code>2026-11-05</code>) sits at the bottom of the stack and pops out <strong>last</strong>.
+      </p>
+
+      <p>
+        <strong>3. Formatting Numbers Cleanly With f-Strings:</strong> Inside <code>f"... {mean:.4f}    {int(volume)}"</code>, <code>:.4f</code> formats a floating-point number to 4 decimal places (<code>172.8433</code>), and <code>int(volume)</code> ensures volume prints as a clean integer (<code>5790400</code>) without a trailing <code>.0</code>! (One tiny good habit to add before the end of <code>main()</code> on an exam: <code>conn.close()</code> so the database connection closes explicitly.)
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 4: FALL 2025 QUIZ 2 VARIANT (INTRADAY UP/DOWN/FLAT STACK)     -->
+    <!-- ===================================================================== -->
+    <section id="chapter-4">
+      <h2>4. Quick Bonus Check: The Fall 2025 Quiz 2 Variant (Intraday <code>UP</code> / <code>DOWN</code> / <code>FLAT</code> With <code>Stack</code>)</h2>
+
+      <p>
+        In your <code>All quizzes/</code> folder, there is also last year's Quiz 2 PDF (<code>FRE7831_Fall2025_Quiz2 (1).pdf</code>). Look how nearly identical its logic is &mdash; once you understand <code>quiz2.py</code>, you already understand 95% of Fall 2025 Quiz 2!
+      </p>
+
+      <p>
+        Instead of a 3-day moving average with a <code>Queue</code>, Fall 2025 Quiz 2 queried 5-minute intraday bars for Goldman Sachs (<code>GS</code>) inside a 30-minute time slot (<code>ORDER BY Timestamp ASC</code>), compared each bar's <code>Close</code> directly against the <strong>immediately preceding bar's <code>Close</code></strong> (<code>prev_close</code>), pushed every movement (<code>UP</code>, <code>DOWN</code>, or <code>FLAT</code>) onto a <code>Stack</code>, and popped them all in <code>EOD -&gt; SOD</code> order:
+      </p>
+
+<pre><code># Fall 2025 Quiz 2 Core Loop (Pairwise Intraday Movements with Stack):
+cursor.execute(
+    """
+    SELECT Timestamp, Close
+    FROM IntradayTrades
+    WHERE Symbol = 'GS' AND Date = ? AND Timestamp BETWEEN '12:30:00' AND '13:00:00'
+    ORDER BY Timestamp ASC;
+    """,
+    (trade_date,),
+)
+rows = cursor.fetchall()
+
+moves = Stack()
+counts = {"UP": 0, "DOWN": 0, "FLAT": 0}
+prev_close = None
+
+for timestamp, close in rows:
+    if prev_close is not None:                       # Skip Row 0 (baseline price, no move yet!)
+        if close &gt; prev_close:
+            direction = "UP"
+        elif close &lt; prev_close:
+            direction = "DOWN"
+        else:
+            direction = "FLAT"
+
+        pct_change = ((close - prev_close) / prev_close) * 100.0
+        counts[direction] += 1
+        moves.push((timestamp, direction, prev_close, close, pct_change))
+
+    prev_close = close                               # Current close becomes next bar's prev_close!
+
+# Now pop from Stack to display newest -> oldest (13:00:00 down to 12:31:00):
+while not moves.is_empty():
+    ts, direction, prev_p, curr_p, pct = moves.pop()
+    print(f"{ts}  {direction:&lt;5}  {prev_p:.2f}  {curr_p:.2f}  {pct:.4f}%")</code></pre>
+
+      <p>
+        Look how clean that comparison is: in Fall 2025 Quiz 2, 31 timestamps (<code>12:30</code> through <code>13:00</code>) produced <code>31 - 1 = 30</code> price movements (because row 0 sets <code>prev_close</code>), whereas in your Fall 2026 Quiz 2, 22 daily rows with a 3-day window produced <code>22 - 3 + 1 = 20</code> full windows (because rows 0 and 1 warm up the 3-day <code>Queue</code>). Same exact causal forward pass, same exact <code>Stack</code> reversal at the end!
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- CHAPTER 5: QUIZ 2 INTERACTIVE DRILL                                   -->
+    <!-- ===================================================================== -->
+    <section id="chapter-5">
+      <h2>5. Quiz 2 Practice Drill: Lock In <code>Stack</code>, <code>Queue</code>, and <code>quiz2.py</code></h2>
+
+      <div class="widget-box" data-mcq>
+        <div class="widget-header">
+          <span class="widget-title">Concept Check 1 &middot; Why <code>Stack.pop()</code> Uses <code>super().pop()</code></span>
+        </div>
+        <div class="mcq-question">
+          Inside <code>class Stack(list):</code>, why must <code>def pop(self):</code> execute <code>return super().pop()</code> rather than <code>return self.pop()</code>?
+        </div>
+        <div class="mcq-options">
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="list.pop() with no index always pops the last item (-1), never index 0.">
+            Calling self.pop removes index zero first instead of removing the last list element.
+          </button>
+          <button type="button" class="mcq-option" data-correct="true"
+                  data-explain="Because Stack defines def pop(self):, calling self.pop() calls Stack.pop() itself over and over until Python crashes with RecursionError! super().pop() calls parent list.pop().">
+            Calling self.pop invokes Stack.pop recursively forever instead of delegating to parent list.pop method.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="Lists never turn into tuples during pop.">
+            Calling self.pop converts the mutable list instance into an immutable tuple before returning.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="It is a pure Python method-override infinite recursion issue, not memory corruption.">
+            Calling self.pop bypasses Python reference counting and corrupts pointers inside underlying dynamic arrays.
+          </button>
+        </div>
+        <div class="tf-feedback"></div>
+      </div>
+
+      <div class="widget-box" data-mcq>
+        <div class="widget-header">
+          <span class="widget-title">Concept Check 2 &middot; Why SQL Uses <code>ORDER BY Date ASC</code> When Output Is Newest-First</span>
+        </div>
+        <div class="mcq-question">
+          Even though Quiz 2 prints crossovers from newest date down to oldest date, why must the SQL query fetch rows using <code>ORDER BY Date ASC</code>?
+        </div>
+        <div class="mcq-options">
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="SQLite supports ORDER BY Date DESC on any column; the reason is algorithmic, not a SQLite limitation.">
+            SQLite databases reject descending date sorts whenever Python cursor objects execute parameterized queries.
+          </button>
+          <button type="button" class="mcq-option" data-correct="true"
+                  data-explain="To know each day's trailing 3-day moving average and which direction the state crossed (FROM yesterday TO today), you must walk forward in time first, then let Stack reverse the output!">
+            Moving averages and regime transitions must be computed chronologically before Stack reverses output.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="Queue.enqueue (list.append) accepts floats in any order without error.">
+            Queue enqueue operations require sorted floating prices or else list append raises ValueError.
+          </button>
+          <button type="button" class="mcq-option" data-correct="false"
+                  data-explain="DESC simply reverses row order; it never turns tuples into None.">
+            Fetching rows in descending order automatically converts every returned database tuple into None.
+          </button>
+        </div>
+        <div class="tf-feedback"></div>
+      </div>
+
+      <div class="widget-box" data-tf-gauntlet data-title="Lesson 6B True/False Gauntlet: Stack, Queue &amp; Quiz 2 (10 Questions)">
+        <div class="tf-item" data-answer="true"
+             data-explain="Stack.push (append), Stack.pop (super().pop() at end), Stack.peek (self[-1]), and Stack.is_empty all touch only the right end or length header, running in (amortized) O(1) time."
+             data-cite="Part 6, Slide 29">
+          <div class="tf-statement">In <code>fre_stack.py</code>, <code>push</code>, <code>pop</code>, <code>peek</code>, and <code>is_empty</code> all run in (amortized) <em>O</em>(1) time.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="In fre_queue.py, dequeue() calls self.pop(0), which removes index 0 and shifts all remaining list elements one slot left in O(n) time."
+             data-cite="Quiz 2, fre_queue.py">
+          <div class="tf-statement">In <code>fre_queue.py</code>, <code>enqueue</code> is amortized <em>O</em>(1), whereas <code>dequeue</code> using <code>self.pop(0)</code> is <em>O</em>(<em>n</em>) in the current length of the queue.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Queue named its method dequeue(self) and did NOT override pop(), so self.pop(0) resolves directly to parent list.pop(0) without recursion!"
+             data-cite="Quiz 2, fre_queue.py">
+          <div class="tf-statement">Inside <code>Queue.dequeue(self)</code>, writing <code>return self.pop(0)</code> causes a <code>RecursionError</code> unless changed to <code>super().pop(0)</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Look at fre_stack.py vs fre_queue.py: Stack.pop() raises IndexError('pop from empty Stack') when empty, whereas Stack.peek() and Queue.dequeue() return None when empty!"
+             data-cite="Part 6, Slide 29 &amp; Quiz 2">
+          <div class="tf-statement">Calling <code>pop()</code> on an empty <code>Stack</code> in <code>fre_stack.py</code> returns <code>None</code> without raising an exception.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="With N = 22 chronological rows and WINDOW_SIZE = 3, rows 1 and 2 are warm-up rows, leaving 22 - 3 + 1 = 20 full 3-day windows."
+             data-cite="Quiz 2, quiz2.py">
+          <div class="tf-statement">When scanning 22 daily rows with a sliding window of size <code>WINDOW_SIZE = 3</code>, exactly 20 full 3-day windows are evaluated.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="On the very first full window (Day 3), prev_state is still None, so 'prev_state is not None' prevents recording a fake transition on the baseline day."
+             data-cite="Quiz 2, quiz2.py">
+          <div class="tf-statement">On the very first full 3-day window (Day 3), <code>quiz2.py</code> sets the initial baseline <code>prev_state</code> without pushing a transition onto the <code>Stack</code>.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Because transitions.pop() removes every item during the while loop, len(transitions) AFTER the while loop is always 0! You must record len(transitions) BEFORE popping (or count pops)."
+             data-cite="Quiz 2, quiz2.py">
+          <div class="tf-statement">After the <code>while not transitions.is_empty(): transitions.pop()</code> loop finishes, <code>len(transitions)</code> still equals the total number of transitions printed.</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Pushing events in ascending chronological order (Nov 5 -> Dec 2) puts Dec 2 on top of the LIFO Stack, so popping prints Dec 2 first down to Nov 5 last."
+             data-cite="Quiz 2, quiz2.py">
+          <div class="tf-statement">Pushing chronological events onto a <code>Stack</code> and then popping until empty prints the events in reverse chronological order (newest to oldest).</div>
+        </div>
+
+        <div class="tf-item" data-answer="true"
+             data-explain="Path(__file__).with_name('MarketData.db') replaces 'quiz2.py' with 'MarketData.db' in the script's own directory regardless of the terminal's current working directory."
+             data-cite="Quiz 2, quiz2.py">
+          <div class="tf-statement">Using <code>Path(__file__).with_name("MarketData.db")</code> locates <code>MarketData.db</code> in the same folder as <code>quiz2.py</code> even if you launch Python from a different working directory.</div>
+        </div>
+
+        <div class="tf-item" data-answer="false"
+             data-explain="Stack.peek() returns self[-1] WITHOUT modifying the stack! Using peek() inside 'while not stack.is_empty():' never removes items and creates an infinite loop!"
+             data-cite="Part 6, Slide 29">
+          <div class="tf-statement">Calling <code>transitions.peek()</code> inside <code>while not transitions.is_empty():</code> removes one item per iteration and terminates cleanly.</div>
+        </div>
+      </div>
+
+      <!-- Handwritten Recall -->
+      <div class="widget-box" data-recall>
+        <div class="widget-header">
+          <span class="widget-title">Closed-Book Paper Test &middot; Write <code>Stack(list)</code> and <code>Queue(list)</code> From Memory</span>
+        </div>
+        <p>
+          On a blank sheet of paper (or right below), write the complete <code>class Stack(list)</code> (<code>push</code>, <code>pop</code>, <code>peek</code>, <code>is_empty</code>) and <code>class Queue(list)</code> (<code>enqueue</code>, <code>dequeue</code>, <code>is_empty</code>) without peeking above:
+        </p>
+        <textarea class="recall-textarea" style="min-height: 170px;" placeholder="class Stack(list):&#10;    ...&#10;&#10;class Queue(list):&#10;    ..."></textarea>
+        <button type="button" class="btn btn-primary" data-reveal-btn>Check Against Canonical Code</button>
+        <div class="solution-reveal">
+<pre><code>class Stack(list):
+    def push(self, item):
+        self.append(item)
+
+    def pop(self):
+        if not self:
+            raise IndexError("pop from empty Stack")
+        return super().pop()
+
+    def peek(self):
+        return self[-1] if self else None
+
+    def is_empty(self):
+        return len(self) == 0
+
+
+class Queue(list):
+    def enqueue(self, item):
+        self.append(item)
+
+    def dequeue(self):
+        if self.is_empty():
+            return None
+        return self.pop(0)
+
+    def is_empty(self):
+        return len(self) == 0</code></pre>
+        </div>
+      </div>
+
+      <!-- Quiz 2 Bug Hunter -->
+      <div class="widget-box" data-bug-hunter>
+        <div class="widget-header">
+          <span class="widget-title">Quiz 2 Bug Hunter &middot; Spot the 4 Real Bugs in This Moving-Average Script (False Positives Cost -1!)</span>
+          <div style="display:flex;gap:0.5rem;">
+            <button type="button" class="btn btn-primary" data-grade-bugs>Grade My Circled Lines</button>
+            <button type="button" class="btn" data-reset-bugs>Reset</button>
+          </div>
+        </div>
+        <div class="bug-code-list">
+          <div class="bug-line" data-bug="false" data-fix="Valid connection and cursor setup.">conn = sqlite3.connect("MarketData.db"); cur = conn.cursor()</div>
+          <div class="bug-line" data-bug="true" data-fix="Wrong sort direction! ORDER BY Date DESC feeds prices backward in time (Dec -> Nov), breaking the causal 3-day moving average and reversing FROM/TO transition directions! Must be ORDER BY Date ASC.">cur.execute("SELECT Date, Close FROM DailyTrades WHERE Symbol='TGT' ORDER BY Date DESC")</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid fetchall() returning a list of (Date, Close) tuples.">rows = cur.fetchall()</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid initialization of Queue, Stack, and prev_state.">win = Queue(); transitions = Stack(); prev_state = None</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid tuple unpacking across rows.">for d, close in rows:</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid enqueue of current day's close.">    win.enqueue(close)</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid sliding-window eviction when length exceeds 3.">    if len(win) &gt; 3: win.dequeue()</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid check for a complete 3-day window.">    if len(win) == 3:</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid 3-day simple moving average and ternary state classification.">        mean = sum(win) / 3; state = "ABOVE" if close &gt; mean else ("BELOW" if close &lt; mean else "AT")</div>
+          <div class="bug-line" data-bug="true" data-fix="Missing 'prev_state is not None'! On Day 3, prev_state is None, so 'state != None' evaluates True and falsely pushes a bogus transition (None -> 'ABOVE')!">        if state != prev_state:</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid tuple push onto Stack.">            transitions.push((d, prev_state, state, close, mean))</div>
+          <div class="bug-line" data-bug="false" data-fix="Valid update of prev_state for the next trading day.">        prev_state = state</div>
+          <div class="bug-line" data-bug="true" data-fix="Infinite loop! transitions.peek() only READS the top element without removing it, so transitions.is_empty() never becomes True! Must call transitions.pop().">while not transitions.is_empty(): print(transitions.peek())</div>
+          <div class="bug-line" data-bug="true" data-fix="Zero count bug! Even after fixing pop(), len(transitions) AFTER the drain loop is 0 because pop() emptied the stack! Must save len(transitions) BEFORE the while loop.">print("Total transitions:", len(transitions))</div>
+        </div>
+        <div class="solution-reveal" data-bug-result></div>
+      </div>
+    </section>
+
+    <footer class="lesson-footer">
+      <div class="ask-teacher-box">
+        <strong>Ready for Homework 5!</strong> Now that every single line of Quiz 2 is crystal clear, click over to <a href="0006c-hw5-yfinance-eodhd-and-sqlite-walkthrough.html"><strong>Lesson 6C: Complete Line-by-Line Walkthrough of Homework 5 (<code>hw5.py</code>, <code>yfinance</code> MultiIndex Reshaping, EODHD &amp; Sample Final Q10)</strong></a> &mdash; or ask me anything about Quiz 2 right here in chat!
+      </div>
+    </footer>
+
+  </main>
+
+  <script src="../assets/exam-widgets.js"></script>
+</body>
+</html>

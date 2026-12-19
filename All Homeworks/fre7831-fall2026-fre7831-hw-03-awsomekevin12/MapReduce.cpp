@@ -5,43 +5,46 @@
 #include <vector>
 #include <sstream>
 #include <fstream>
+#include <iomanip>
 #include <cctype>
-
+#include <fstream>
 using namespace std;
-
+// const string DataCollection="4727.txt";
 // const string DataCollection = "web,wed,green,sun,moon,land,part,web,green";
+string DataCollection;
 vector<string> WordList;
 map<string, int> ResultTable;
 
-// const int input_size = 9;
+// const int input_size = DataCollection.length();
 const int no_of_threads = 3;
-// bool isNumber(const string& s){
-//     for (char c: s){
-//         if (!isdigit(static_cast<))
-//     }
-// }
+// const int iter_num = input_size/no_of_threads;
+
 class Parser {
 public:
-
-    void operator()() const
+    void operator()(char delimiter) const
     {
-
-
-        // istringstream wordStream(DataCollection);
+        istringstream wordStream(DataCollection);
         string word;
-        ifstream fin("4727.txt");
-        while (fin>> word){
-            for (char &c : word){
-                c = tolower(static_cast<unsigned char>(c));
+        while (wordStream >> word)
+        {
+            // Skip numbers (integers or decimals): only digits and '.'
+            bool isNumber = true;
+            for (char c : word) {
 
+                if (!isdigit(static_cast<unsigned char>(c)) && c != '.') {
+                    isNumber = false;
+                    break;
+
+                }
             }
-            if (isdigit(static_cast<unsigned char>(word[0]))){
-                continue;
+
+            if (isNumber) { continue; }
+
+            for (char& c : word) {
+                c = tolower(static_cast<unsigned char>(c));
             }
             WordList.push_back(word);
         }
-
-
     }
 };
 
@@ -63,16 +66,18 @@ private:
 public:
     void Map()
     {
-        thread parser{Parser()};
+        thread parser(Parser(), ' ');
         parser.join();
     }
     void Reduce()
     {
-        int wordCount = WordList.size();
+        int n = WordList.size();
+        int iter_num = n/no_of_threads;
+        // int iternum = input_size/input_thread;
         // Each thread works on its own ResultTables[i], so no mutex is needed
-        thread counter1(Counter(), &ResultTables[0], 0, wordCount/no_of_threads);
-        thread counter2(Counter(), &ResultTables[1], wordCount/no_of_threads, 2*(wordCount/no_of_threads));
-        thread counter3(Counter(), &ResultTables[2], 2*(wordCount/no_of_threads), wordCount);
+        thread counter1(Counter(), &ResultTables[0], 0, iter_num);
+        thread counter2(Counter(), &ResultTables[1], iter_num,2*iter_num);
+        thread counter3(Counter(), &ResultTables[2], 2*iter_num,n);
 
         counter1.join();
         counter2.join();
@@ -94,12 +99,16 @@ public:
 
 int main()
 {
+    ifstream textfile("4727.txt");
+    stringstream buffer;
+    buffer << textfile.rdbuf();
+    DataCollection=buffer.str();
     WordCounter wordcounter;
     wordcounter.Map();
     wordcounter.Reduce();
 
     for (const auto& kv : ResultTable)
-        cout << kv.first << "\t" << kv.second << endl;
+        cout << kv.first << ": " << kv.second << endl;
 
     return 0;
 }

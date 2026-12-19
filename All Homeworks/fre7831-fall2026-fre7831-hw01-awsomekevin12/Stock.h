@@ -4,7 +4,6 @@
 #include <vector>
 using namespace std;
 
-
 class DailyTrade
 {
 private:
@@ -27,55 +26,34 @@ public:
 	}
 };
 
-class IntraTrade
+class IntradayTrade
 {
 private:
-	string time_stamp;
+	long timestamp;
+	string datetime;
 	float open;
 	float high;
 	float low;
 	float close;
-	
-	long volume;
+	int volume;
 public:
-	IntraTrade(string time_stamp_, float open_, float high_, float low_, float close_, long volume_) :
-		time_stamp(time_stamp_), open(open_), high(high_), low(low_), close(close_), volume(volume_)
+	IntradayTrade(long timestamp_, string datetime_, float open_, float high_, float low_, float close_, int volume_) :
+		timestamp(timestamp_), datetime(datetime_), open(open_), high(high_), low(low_), close(close_), volume(volume_)
 	{}
-	~IntraTrade() {}
-	friend ostream& operator << (ostream& out, const IntraTrade& t)
+	~IntradayTrade() {}
+	friend ostream& operator << (ostream& out, const IntradayTrade& t)
 	{
-		out << "Time Stamp: " << t.time_stamp << " Open: " << t.open << " High: " << t.high << " Low: " << t.low << " Close: " << t.close << " Volume: " << t.volume << endl;
+		out << " Datetime: " << t.datetime << " Open: " << t.open << " High: " << t.high << " Low: " << t.low << " Close: " << t.close << " Volume: " << t.volume << endl;
 		return out;
 	}
 };
 
-class IntraStock
-{
-private:
-	string symbol;
-	vector<IntraTrade> trades;
-
-public:
-	IntraStock(string symbol_) :symbol(symbol_)
-	{}
-	~IntraStock() {}
-	void addIntraTrade(IntraTrade aTrade)
-	{
-		trades.push_back(aTrade);
-	}
-	friend ostream& operator << (ostream& out, const IntraStock& s)
-	{
-		out << "Symbol: " << s.symbol << endl;
-		for (vector<IntraTrade>::const_iterator itr = s.trades.begin(); itr != s.trades.end(); itr++)
-			out << *itr;
-		return out;
-	}
-};
 class Stock
 {
 private:
 	string symbol;
 	vector<DailyTrade> trades;
+	vector<IntradayTrade> intraday_trades;
 
 public:
 	Stock(string symbol_) :symbol(symbol_)
@@ -85,10 +63,16 @@ public:
 	{
 		trades.push_back(aTrade);
 	}
+	void addIntradayTrade(IntradayTrade aTrade)
+	{
+		intraday_trades.push_back(aTrade);
+	}
 	friend ostream& operator << (ostream& out, const Stock& s)
 	{
 		out << "Symbol: " << s.symbol << endl;
 		for (vector<DailyTrade>::const_iterator itr = s.trades.begin(); itr != s.trades.end(); itr++)
+			out << *itr;
+		for (vector<IntradayTrade>::const_iterator itr = s.intraday_trades.begin(); itr != s.intraday_trades.end(); itr++)
 			out << *itr;
 		return out;
 	}

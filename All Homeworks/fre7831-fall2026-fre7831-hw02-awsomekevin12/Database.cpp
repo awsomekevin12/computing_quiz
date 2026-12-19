@@ -52,7 +52,7 @@ void ShowTable(sqlite3* db, const char* sql_stmt)
             int cellPosition = (rowCtr * columns) + colCtr;
             std::cout.width(12);
             std::cout.setf(std::ios::left);
-            std::cout << results[cellPosition] << " ";
+            std::cout << (results[cellPosition] ? results[cellPosition] : "NULL") << " ";
         }
         std::cout << std::endl;
         if (rowCtr == 0) {

@@ -37,7 +37,7 @@ int main(void)
             cout << "X - Exit" << endl << endl;
 
             cout << "Enter selection: ";
-            std::cin >> selection;
+            cin >> selection;
 
             switch (selection)
             {
@@ -53,38 +53,52 @@ int main(void)
                 sql_DropaTable = "DROP TABLE IF EXISTS IntradayTrades";
                 DropTable(db, sql_DropaTable.c_str());
 
-                string sql_CreateTable = string("CREATE TABLE IF NOT EXISTS DailyTrades ")
-                + "(Symbol CHAR(20) NOT NULL,"
-                + "Date CHAR(20) NOT NULL,"
-                + "Open REAL NOT NULL,"
-                + "High REAL NOT NULL,"
-                + "Low REAL NOT NULL,"
-                + "Close REAL NOT NULL,"
-                + "Adjusted_close REAL NOT NULL,"
-                + "Volume INT NOT NULL,"
-                + "PRIMARY KEY(Symbol, Date),"
-                + "Foreign Key(Symbol) references Stocks(Symbol)\n"
-                + "ON DELETE CASCADE\n"
-                + "ON UPDATE CASCADE"
-                + ");";
-                ExecuteSQL(db, sql_CreateTable.c_str());
-                sql_CreateTable = string("CREATE TABLE IF NOT EXISTS IntradayTrades ")
-                + "(Symbol CHAR(20) NOT NULL,"
-                + "Date CHAR(20) NOT NULL,"
-                + "Timestamp CHAR(20) NOT NULL,"
-                + "Open REAL NOT NULL,"
-                + "High REAL NOT NULL,"
-                + "Low REAL NOT NULL,"
-                + "Close REAL NOT NULL,"
-                + "Volume INT NOT NULL,"
-                + "PRIMARY KEY(Symbol, Date, Timestamp),"
-                + "Foreign Key(Symbol, Date) references DailyTrades(Symbol, Date)\n"
-                + "ON DELETE CASCADE\n"
-                + "ON UPDATE CASCADE\n"
-                + ");";
-                ExecuteSQL(db, sql_CreateTable.c_str());
+                cout <<"Create DailyTrades Table\n";
+                // sql_CreateDailyTrades="Create table if not exists "
 
-
+                string sql_CreateTableDaily = string("CREATE TABLE IF NOT EXISTS DailyTrades ")
+                    + "(Symbol CHAR(20) NOT NULL,"
+                    + "Date CHAR(20) NOT NULL,"
+                    + "Open REAL NOT NULL,"
+                    + "High REAL NOT NULL,"
+                    + "Low REAL NOT NULL,"
+                    + "Close REAL NOT NULL,"
+                    + "Adjusted_close REAL NOT NULL,"
+                    + "Volume INT NOT NULL,"
+                    + "PRIMARY KEY(Symbol, Date),"
+                    + "Foreign Key(Symbol) references Stocks(Symbol)\n"
+                    + "ON DELETE CASCADE\n"
+                    + "ON UPDATE CASCADE"
+                    + ");";
+                ExecuteSQL(db, sql_CreateTableDaily.c_str());
+                
+                cout<<"Create IntradayTrades table \n";
+                string sql_CreateTableIntra = string("CREATE TABLE IF NOT EXISTS IntradayTrades ")
+                    + "(Symbol CHAR(20) NOT NULL,"
+                    + "Date CHAR(20) NOT NULL,"
+                    + "Timestamp CHAR(20) NOT NULL,"
+                    + "Open REAL NOT NULL,"
+                    + "High REAL NOT NULL,"
+                    + "Low REAL NOT NULL,"
+                    + "Close REAL NOT NULL,"
+                    + "Volume INT NOT NULL,"
+                    + "PRIMARY KEY(Symbol, Date, Timestamp),"
+                    + "Foreign Key(Symbol, Date) references DailyTrades(Symbol, Date)\n"
+                    + "ON DELETE CASCADE\n"
+                    + "ON UPDATE CASCADE\n"
+                    + ");";
+                ExecuteSQL(db, sql_CreateTableIntra.c_str());
+                
+                
+                
+                
+                
+                
+                
+                
+                
+                
+                
                 break;
             }
             case 'B':
@@ -99,79 +113,102 @@ int main(void)
                 string end_date = config_map["end_date"];
                 string api_token = config_map["api_token"];
                 vector<string> symbols = split(config_map["symbol"], ',');
-            
-                DateStruct start_date_struct = DateStringToDateStruct(start_date);
-                time_t start_date_seconds = DateToSeconds(stoi(start_date_struct.year),
-                stoi(start_date_struct.month), stoi(start_date_struct.day));
-                DateStruct end_date_struct = DateStringToDateStruct(end_date);
-                time_t end_date_seconds = DateToSeconds(stoi(end_date_struct.year),
-                stoi(end_date_struct.month), stoi(end_date_struct.day));
-               
-                for (vector<string>::iterator itr = symbols.begin(); itr != symbols.end(); itr++)
-                { Stock aStock(*itr);
-                    string daily_data_url_request = daily_url_common + *itr + ".US?" +
-                    "from=" + start_date + "&to=" + end_date + "&api_token=" + api_token + "&period=d&fmt=json";
-                    string daily_market_data;
-                    RetrieveMarketData(daily_data_url_request, daily_market_data);
-                    PopulateDailyTrades(daily_market_data, aStock);
-                    // addDailyTrades(aStock);
-                    string intraday_data_url_request =
-                    intraday_url_common + *itr + ".US?" +
-                    "from=" + to_string(start_date_seconds) +
-                    "&to=" + to_string(end_date_seconds) +
-                    "&api_token=" + api_token + "&interval=5m&fmt=json";
-                    string intra_market_data;
-                    RetrieveMarketData(intraday_data_url_request,
-                                       intra_market_data);
 
-                    PopulateIntradayTrades(intra_market_data, aStock);
-                    stockMap[*itr] = aStock;
+                // convert into start date seconds
+
+                // time_t DateToSeconds(int year, int month, int day, int hour, int min, int sec)
+
+                DateStruct sds = DateStringToDateStruct(start_date);
+                time_t start_date_seconds = DateToSeconds(stoi(sds.year), stoi(sds.month),stoi(sds.day),0,0,0);
+                // DateStruct start_date_seconds = SecondsToDateStruct(sdss);
+                
+                DateStruct eds = DateStringToDateStruct(end_date);
+                time_t end_date_seconds= DateToSeconds(stoi(eds.year),stoi(eds.month),stoi(eds.day));
+                // DateStruct end_date_seconds = SecondsToDateStruct(edss);
+                
+                
+                for (auto& symbol: symbols){
+                    string urlRequest = daily_url_common + symbol + ".US?from=" + start_date +
+                    "&to=" + end_date + "&api_token=" + api_token + "&period=d&fmt=json";
+                    cerr << "Requesting URL: " << urlRequest << endl;
+
+                    string intraday_data_url_request = intraday_url_common + symbol + ".US?"
+                        + "from=" + to_string(start_date_seconds) + "&to=" + to_string(end_date_seconds)
+                        + "&api_token=" + api_token + "&interval=5m&fmt=json";
+                    
+                    string readBuffer;
+                    RetrieveMarketData(urlRequest, readBuffer);
+
+                    string intradayBuffer;
+                    RetrieveMarketData(intraday_data_url_request, intradayBuffer);
+
+                    Stock myStock(symbol);
+                    PopulateIntradayTrades(intradayBuffer, myStock);
+                    
+                    PopulateDailyTrades(readBuffer,myStock);
+                    stockMap[symbol] = myStock;
                 }
 
 
-                break;
-                // addIntradayTrades(aStock);
-                // break;
-            }
+                
 
+                // Stock myStock(symbol);
+                // PopulateDailyTrades(readBuffer, myStock);
+                
+            
+                
+                
+                
+                
+                
+                
+                
+                
+                
+                
+                
+                
+                
+                
+                
+                
+                
+                
+           
+                break;
+            }
             case 'C':
             case 'c':
             {
-                char sql_Insert[512];
-                for (auto stock_itr = stockMap.begin(); stock_itr != stockMap.end(); stock_itr++)
-                {
-                    string symbol = stock_itr->first;
-                    const vector<DailyTrade>& daily_trades =
-                        stock_itr->second.GetDailyTrades();
-                    const vector<IntradayTrade>& intra_trades =
-                        stock_itr->second.GetIntradayTrades();
-                for (vector<DailyTrade>::const_iterator itr = daily_trades.begin(); itr != daily_trades.end(); itr++)
-                {
-                    memset(sql_Insert, '\0', sizeof(sql_Insert));
-                    sprintf(sql_Insert, "INSERT INTO DailyTrades(symbol, date, open, high, low, close, adjusted_close, volume) "
-                    "VALUES(\"%s\", \"%s\", %.4f, %.4f, %.4f, %.4f, %.4f, %d)",
-                    symbol.c_str(), itr->GetDate().c_str(), itr->GetOpen(), itr->GetHigh(), itr->GetLow(),
-                    itr->GetClose(), itr->GetAdjustedClose(), itr->GetVolume());
-                    ExecuteSQL(db, sql_Insert);
-                }
-                for (vector<IntradayTrade>::const_iterator itr = intra_trades.begin(); itr != intra_trades.end(); itr++)
-                {
-                    memset(sql_Insert, '\0', sizeof(sql_Insert));
-                    sprintf(sql_Insert, "INSERT INTO IntradayTrades(symbol, date, Timestamp, open, high, low, close, volume) "
-                    "VALUES(\"%s\", \"%s\", \"%s\", %.4f, %.4f, %.4f, %.4f, %d)",
-                    symbol.c_str(), itr->GetDate().c_str(), itr->GetTimestamp().c_str(), itr->GetOpen(), itr->GetHigh(), itr->GetLow(),
-                    itr->GetClose(), itr->GetVolume());
-                    ExecuteSQL(db, sql_Insert);
-                }
-                    
-                }
-                    
-               
+              
+                
+                
+                
+                for (const auto& pair: stockMap ){
+                    const vector<DailyTrade>& daily_trades = pair.second.GetDailyTrades();
+                    for (vector<DailyTrade>::const_iterator itr = daily_trades.begin(); itr != daily_trades.end(); itr++)
+                    {   
+                        char sql_Insert[250]; 
+                        memset(sql_Insert, '\0', sizeof(sql_Insert));
+                        sprintf(sql_Insert, "INSERT INTO DailyTrades(symbol, date, open, high, low, close, adjusted_close, volume) VALUES(\"%s\", \"%s\", %.4f, %.4f, %.4f, %.4f, %.4f, %d)",
+                                            pair.first.c_str(),itr->GetDate().c_str(), itr->GetOpen(), itr->GetHigh(), itr->GetLow(),
+                                            itr->GetClose(), itr->GetAdjustedClose(), itr->GetVolume());
 
+                        ExecuteSQL(db, sql_Insert);}
                 
+                    
+                    const vector<IntradayTrade>& intraday_trades = pair.second.GetIntradayTrades();
+                    for (vector<IntradayTrade>::const_iterator itr = intraday_trades.begin(); itr != intraday_trades.end(); itr++)
+                    {   
+                        char sql_Insert[250]; 
+                        memset(sql_Insert, '\0', sizeof(sql_Insert));
+                        sprintf(sql_Insert, "INSERT INTO IntradayTrades(symbol, date, timestamp, open, high, low, close, volume) VALUES(\"%s\", \"%s\",\"%s\",%.4f, %.4f, %.4f, %.4f, %d)",
+                                            pair.first.c_str(),itr->GetDate().c_str(), itr->GetTimestamp().c_str(), itr->GetOpen(), itr->GetHigh(), itr->GetLow(),
+                                            itr->GetClose(), itr->GetVolume());
+
+                        ExecuteSQL(db, sql_Insert);}
                 
-                
-                
+                    }
                 
                 
                 
@@ -195,9 +232,18 @@ int main(void)
             case 'D':
             case 'd':
             {
-
+                           
+                
+                
+                
                 string sql_Select = string("SELECT * from DailyTrades;");
                 ShowTable(db, sql_Select.c_str());
+
+                
+                
+                
+                
+                
                 
                 break;
             }
@@ -205,10 +251,10 @@ int main(void)
             case 'e':
             {
                 
-                
                 string sql_Select = string("SELECT * from IntradayTrades;");
                 ShowTable(db, sql_Select.c_str());
 
+                
                 
                 
                 
@@ -227,7 +273,7 @@ int main(void)
                 break;
 
             default:
-                std::cout << "\n Invalid selection";
+                cout << "\n Invalid selection";
                 break;
             }
         }
@@ -236,14 +282,14 @@ int main(void)
         CloseDatabase(db);
 
     }
-    catch (const std::exception& ex)
+    catch (const exception& ex)
     {
-        std::cerr << "Exception occurred: " << ex.what() << std::endl;
+        cerr << "Exception occurred: " << ex.what() << endl;
         return 1;
     }
     catch (...)
     {
-        std::cerr << "Unknown error occurred." << std::endl;
+        cerr << "Unknown error occurred." << endl;
         return 2;
     }
 

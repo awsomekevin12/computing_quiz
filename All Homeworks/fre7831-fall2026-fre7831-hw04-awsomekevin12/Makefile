@@ -11,11 +11,8 @@ all: $(TARGET)
 $(TARGET): $(OBJECTS)
 	$(CXX) $(CXXFLAGS) $(OBJECTS) $(LIBS) -o $@
 
-mapreduce: MapReduce.cpp
-	$(CXX) $(CXXFLAGS) MapReduce.cpp $(LIBS) -o MapReduce
-
 %.o: %.cpp
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 clean:
-	rm -f $(TARGET) MapReduce *.o
+	rm -f $(TARGET) $(OBJECTS)

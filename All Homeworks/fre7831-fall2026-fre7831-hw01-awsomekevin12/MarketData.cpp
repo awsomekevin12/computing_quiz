@@ -3,8 +3,8 @@
 #include <stdexcept>
 #include <iostream>
 #include <ctime>
-#include <chrono>
 #include <cstdlib>
+
 #include "Stock.h"
 #include "MarketData.h"
 #include "Util.h"
@@ -42,16 +42,13 @@ void RetrieveMarketData(const string& url_request, string& read_buffer)
         throw std::runtime_error(std::string("curl_easy_perform() failed: ") + curl_easy_strerror(status));
     }
 
-    // Output the received data for debugging
-    std::cout << read_buffer << std::endl;
-
     // Clean up CURL handle
     curl_easy_cleanup(handle);
 }
 
 // Parse the JSON buffer and populate the Stock object with daily trades.
 // Throws std::runtime_error on JSON parsing failure.
-void PopulateDailyTrades(const string& read_buffer, IntraStock& stock)
+void PopulateDailyTrades(const string& read_buffer, Stock& stock)
 {
     // Parse JSON data
     Json::Reader reader;
@@ -62,8 +59,6 @@ void PopulateDailyTrades(const string& read_buffer, IntraStock& stock)
         // Report parsing errors
         throw std::runtime_error("Failed to parse JSON: " + reader.getFormattedErrorMessages());
     }
-
-    std::cout << "\nSucceed in parsing json\n" << root << std::endl;
 
     // Extract daily trade data from JSON and add to Stock
     string date;
@@ -82,7 +77,10 @@ void PopulateDailyTrades(const string& read_buffer, IntraStock& stock)
         stock.addDailyTrade(aTrade);
     }
 }
-void PopulateIntraTrades(const string& read_buffer, IntraStock& stock)
+
+// Parse the JSON buffer and populate the Stock object with intraday trades.
+// Throws std::runtime_error on JSON parsing failure.
+void PopulateIntradayTrades(const string& read_buffer, Stock& stock)
 {
     // Parse JSON data
     Json::Reader reader;
@@ -94,37 +92,27 @@ void PopulateIntraTrades(const string& read_buffer, IntraStock& stock)
         throw std::runtime_error("Failed to parse JSON: " + reader.getFormattedErrorMessages());
     }
 
-    std::cout << "\nSucceed in parsing json\n" << root << std::endl;
-
-    // Extract daily trade data from JSON and add to Stock
-    // string date;
-    // time_t t = timestamp;
-    // setenv("TZ", "America/New_York", 1);
-    // tzset();
-    // struct tm* ny_tm = localtime(&t);
-    // char datetime[128] = {0};
-    // strftime(datetime, sizeof(datetime), "%Y-%m-%d %H:%M:%S", ny_tm);
-    float open, high, low, close;
-    long int volume;
+    // Convert timestamps to NY local time
     setenv("TZ", "America/New_York", 1);
     tzset();
+
+    // Extract intraday trade data from JSON and add to Stock
+    long timestamp;
+    float open, high, low, close;
+    int volume;
     for (Json::Value::const_iterator itr = root.begin(); itr != root.end(); itr++)
     {
-
-        time_t t = (*itr)["timestamp"].asInt64();
-        
+        timestamp = (*itr)["timestamp"].asInt64();
+        time_t t = timestamp;
         struct tm* ny_tm = localtime(&t);
         char datetime[128] = {0};
         strftime(datetime, sizeof(datetime), "%Y-%m-%d %H:%M:%S", ny_tm);
-        // datet = (*itr)["date"].asString();    
         open = (*itr)["open"].asFloat();
         high = (*itr)["high"].asFloat();
         low = (*itr)["low"].asFloat();
         close = (*itr)["close"].asFloat();
-        // adjusted_close = (*itr)["adjusted_close"].asFloat();
-        volume = (*itr)["volume"].asInt64();
-        IntraTrade aTrade(datetime, open, high, low, close, volume);
-        stock.addIntraTrade(aTrade);
+        volume = (*itr)["volume"].asInt();
+        IntradayTrade aTrade(timestamp, datetime, open, high, low, close, volume);
+        stock.addIntradayTrade(aTrade);
     }
 }
-
